@@ -11,10 +11,6 @@ on:
         description: Include the staged What's New notes for this release
         type: boolean
         default: false
-      allow_partial:
-        description: "Arnix: publish even if some platforms (e.g. macOS, whose fork runners can stay queued) did not build"
-        type: boolean
-        default: false
       nsight_aftermath:
         description: Build Windows with Nsight Aftermath GPU crash dumps (test builds only, no NVIDIA files shipped)
         type: boolean
@@ -136,8 +132,8 @@ jobs:
             profile: lichii-windows.profdata
           - platform: linux-aarch64
             runner: ubuntu-24.04-arm
-          - platform: macos-arm64
-            runner: macos-15
+          # Arnix: no macOS build. macOS runners for this fork stay queued until GitHub cancels
+          # the job, which kept every release from publishing.
 
     steps:
       - name: Check out source
@@ -803,11 +799,7 @@ jobs:
   release:
     name: Publish release
     needs: build
-    # Arnix: with allow_partial the release goes out with the platforms that did build.
-    if: >-
-      always() && (github.event_name == 'push' || inputs.publish_release) &&
-      (needs.build.result == 'success' ||
-       (inputs.allow_partial && (needs.build.result == 'failure' || needs.build.result == 'cancelled')))
+    if: github.event_name == 'push' || inputs.publish_release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
