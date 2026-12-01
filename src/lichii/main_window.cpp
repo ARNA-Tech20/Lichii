@@ -11,12 +11,16 @@
 #undef VMA_IMPLEMENTATION
 #endif
 
+#include <functional>
+#include <set>
 #include <QSysInfo>
 #include <boost/algorithm/string/split.hpp>
 #include "common/fs/path_util.h"
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "common/shutdown_progress.h"
+#include "frontend_common/data_manager.h"
+#include "frontend_common/mod_import.h"
 #include "frontend_common/settings_generator.h"
 #include "render/performance_overlay.h"
 #ifdef HAS_RESHADE
@@ -118,6 +122,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileDialog>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QGuiApplication>
@@ -2198,6 +2203,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Apply_Recommended_Settings, &MainWindow::OnApplyRecommendedSettings);
     connect_menu(ui->action_Low_End_Preset, &MainWindow::OnApplyLowEndPreset);
     connect_menu(ui->action_Auto_Optimize, &MainWindow::OnAutoOptimizeForThisPc);
+    connect_menu(ui->action_Install_Mod_Packs, &MainWindow::OnInstallModPacks);
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -5745,6 +5751,80 @@ void MainWindow::OnApplyRecommendedSettings() {
     OnSaveConfig();
     UpdateStatusButtons();
     RecommendedSettingsDialog::ShowApplied(this, changes);
+}
+
+// Arnix: mod and cheat packs in the Atmosphère layout (atmosphere/contents/<id>, cheat databases
+// with titles/<id>) or emulator zips named with a [title id] go to the games they are for.
+void MainWindow::OnInstallModPacks() {
+    const QStringList zips = QFileDialog::getOpenFileNames(
+        this, tr("Mod packs"), QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
+        tr("Zipped Archives (*.zip)"));
+    if (zips.isEmpty()) {
+        return;
+    }
+
+    std::set<u64> titles;
+    const std::function<void(const QModelIndex&)> collect = [&](const QModelIndex& parent) {
+        const auto* model = game_list->GetModel();
+        for (int row = 0; row < model->rowCount(parent); ++row) {
+            const QModelIndex index = model->index(row, 0, parent);
+            if (const u64 id = index.data(GameListItemPath::ProgramIdRole).toULongLong(); id != 0) {
+                titles.insert(id);
+            }
+            collect(index);
+        }
+    };
+    collect({});
+    // Base games carry the title id the packs use; with no games listed, install everything.
+    const auto wanted = [&](u64 id) { return titles.empty() || titles.contains(id); };
+
+    const auto mods_root =
+        FrontendCommon::DataManager::GetDataDir(FrontendCommon::DataManager::DataDir::Mods);
+    std::size_t installed = 0;
+    std::size_t switched_on = 0;
+    std::set<u64> games;
+    QStringList skipped;
+    for (const QString& zip : zips) {
+        const QString extracted = QtCommon::Mod::ExtractMod(zip);
+        if (extracted.isEmpty()) {
+            continue;
+        }
+        const auto result = FrontendCommon::ImportModPackage(
+            extracted.toStdString(), mods_root, 0, QFileInfo(zip).completeBaseName().toStdString(),
+            wanted);
+        FrontendCommon::ApplyImportedAddonStates(result);
+        for (const auto& mod : result.mods) {
+            ++installed;
+            switched_on += mod.enabled ? 1 : 0;
+            games.insert(mod.title_id);
+        }
+        for (const auto& reason : result.skipped) {
+            skipped << QString::fromStdString(reason);
+        }
+        if (result.mods.empty() && result.skipped.empty()) {
+            skipped << tr("%1: no Atmosphère or emulator mod layout found")
+                           .arg(QFileInfo(zip).fileName());
+        }
+    }
+    OnSaveConfig();
+    game_list->RefreshExternalContent();
+
+    QString text = tr("Installed %1 add-ons for %2 games; %3 switched on.")
+                       .arg(installed)
+                       .arg(games.size())
+                       .arg(switched_on);
+    text += QStringLiteral("\n\n") +
+            tr("Only 60 FPS cheats and mods start switched on, because packs hold variants that "
+               "must not run together. Turn others on in the game's Properties > Add-ons.");
+    if (!skipped.isEmpty()) {
+        const int shown = std::min<int>(static_cast<int>(skipped.size()), 10);
+        text += QStringLiteral("\n\n") + tr("Not installed:") + QStringLiteral("\n  ") +
+                skipped.mid(0, shown).join(QStringLiteral("\n  "));
+        if (skipped.size() > shown) {
+            text += QStringLiteral("\n  ") + tr("and %1 more").arg(skipped.size() - shown);
+        }
+    }
+    QMessageBox::information(this, tr("Install Mods"), text);
 }
 
 int MainWindow::ApplyAutoPresetForThisPc() {

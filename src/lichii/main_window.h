@@ -426,6 +426,7 @@ private slots:
     void OnRestorePreviousSettings();
     void OnApplyLowEndPreset();
     void OnAutoOptimizeForThisPc();
+    void OnInstallModPacks();
     void OnDataDialog();
     void OnFocusLibrarySearch();
     void OnToggleStatusBar();

@@ -60,6 +60,8 @@ signals:
 public slots:
     void InstallMods(const QStringList& mods);
     void InstallModPath(const QString& path, const QString& fallbackName = {});
+    /// Arnix: Atmosphère and emulator packs; false when the package has neither layout.
+    bool ImportModPackage(const QString& path, const QString& package_name);
 
     void InstallModFolder();
     void InstallModZip();

@@ -29,6 +29,8 @@
 #include "core/file_sys/patch_manager.h"
 #include "core/loader/loader.h"
 #include "core/loader/nup.h"
+#include "frontend_common/data_manager.h"
+#include "frontend_common/mod_import.h"
 #include "frontend_common/mod_manager.h"
 #include "qt_common/abstract/frontend.h"
 #include "qt_common/config/uisettings.h"
@@ -202,7 +204,56 @@ void ConfigurePerGameAddons::InstallMods(const QStringList& mods) {
     }
 }
 
+bool ConfigurePerGameAddons::ImportModPackage(const QString& path, const QString& package_name) {
+    const auto result = FrontendCommon::ImportModPackage(
+        path.toStdString(),
+        FrontendCommon::DataManager::GetDataDir(FrontendCommon::DataManager::DataDir::Mods),
+        title_id, package_name.toStdString());
+    if (result.mods.empty() && result.skipped.empty()) {
+        return false;
+    }
+    FrontendCommon::ApplyImportedAddonStates(result);
+
+    QStringList on;
+    QStringList off;
+    for (const auto& mod : result.mods) {
+        (mod.enabled ? on : off) << QString::fromStdString(mod.name);
+    }
+    QStringList skipped;
+    for (const auto& reason : result.skipped) {
+        skipped << QString::fromStdString(reason);
+    }
+    QString text = tr("Installed %n add-on(s).", "", static_cast<int>(result.mods.size()));
+    if (!on.isEmpty()) {
+        text += QStringLiteral("\n\n") + tr("Switched on:") + QStringLiteral("\n  ") +
+                on.join(QStringLiteral("\n  "));
+    }
+    if (!off.isEmpty()) {
+        text += QStringLiteral("\n\n") +
+                tr("Switched off (variants that should not run together; tick the ones you "
+                   "want in this list):") +
+                QStringLiteral("\n  ") + off.join(QStringLiteral("\n  "));
+    }
+    if (!skipped.isEmpty()) {
+        text += QStringLiteral("\n\n") + tr("Not installed:") + QStringLiteral("\n  ") +
+                skipped.join(QStringLiteral("\n  "));
+    }
+    if (result.mods.empty()) {
+        QtCommon::Frontend::Critical(tr("Mod Install Failed"), text);
+        return true;
+    }
+    QtCommon::Frontend::Success(tr("Mod Install Succeeded"), text);
+    item_model->removeRows(0, item_model->rowCount());
+    list_items.clear();
+    LoadConfiguration();
+    UISettings::values.is_game_list_reload_pending.exchange(true);
+    return true;
+}
+
 void ConfigurePerGameAddons::InstallModPath(const QString& path, const QString& fallbackName) {
+    if (ImportModPackage(path, fallbackName.isEmpty() ? QFileInfo(path).fileName() : fallbackName)) {
+        return;
+    }
     const auto mods = QtCommon::Mod::GetModFolders(path, fallbackName);
 
     if (mods.size() > 1) {
@@ -236,7 +287,7 @@ void ConfigurePerGameAddons::InstallModZip() {
 
     const QString extracted = QtCommon::Mod::ExtractMod(path);
     if (!extracted.isEmpty())
-        InstallModPath(extracted, QFileInfo(path).baseName());
+        InstallModPath(extracted, QFileInfo(path).completeBaseName());
 }
 
 void ConfigurePerGameAddons::AddonDeleteRequested(QList<QModelIndex> selected) {
