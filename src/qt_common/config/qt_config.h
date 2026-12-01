@@ -21,6 +21,9 @@ public:
     bool SetAddonEnabled(u64 title_id, const std::string& name, bool enabled);
     bool IsAutoGraphicsPreset();
     void SetAutoGraphicsPreset(bool enabled);
+    /// Arnix: the computer the Auto preset was last chosen for (common/hardware_tier.h).
+    std::string HardwareSignature();
+    void SetHardwareSignature(const std::string& signature);
 
     void ReadQtControlPlayerValues(std::size_t player_index);
     void SaveQtControlPlayerValues(std::size_t player_index);

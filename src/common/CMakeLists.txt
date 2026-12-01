@@ -106,6 +106,8 @@ add_library(
     range_mutex.h
     range_sets.h
     range_sets.inc
+    hardware_tier.cpp
+    hardware_tier.h
     recommended_settings.cpp
     recommended_settings.h
     ring_buffer.h

@@ -88,6 +88,19 @@ void QtConfig::SetAutoGraphicsPreset(bool enabled) {
     EndGroup();
 }
 
+std::string QtConfig::HardwareSignature() {
+    BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
+    std::string signature = ReadStringSetting("arnix_hardware_signature", std::string{});
+    EndGroup();
+    return signature;
+}
+
+void QtConfig::SetHardwareSignature(const std::string& signature) {
+    BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
+    WriteStringSetting("arnix_hardware_signature", signature);
+    EndGroup();
+}
+
 void QtConfig::SaveLastSeenRelease(u32 build) {
     UISettings::values.last_seen_release = build;
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));

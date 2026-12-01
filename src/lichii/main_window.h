@@ -425,6 +425,7 @@ private slots:
     void OnApplyRecommendedSettings();
     void OnRestorePreviousSettings();
     void OnApplyLowEndPreset();
+    void OnAutoOptimizeForThisPc();
     void OnDataDialog();
     void OnFocusLibrarySearch();
     void OnToggleStatusBar();
@@ -667,6 +668,11 @@ private:
 
     UserDataMigrator user_data_migrator;
     std::unique_ptr<QtConfig> config;
+    /// Arnix: picks the graphics preset for this computer on first start or after the
+    /// hardware changed, unless the user chose a preset by hand.
+    void AutoOptimizeOnStartup();
+    /// Arnix: puts the Auto preset tier for the selected GPU into the global settings.
+    int ApplyAutoPresetForThisPc();
     bool per_game_auto_preset = false;
 
     // Whether emulation is currently running in Lichii.

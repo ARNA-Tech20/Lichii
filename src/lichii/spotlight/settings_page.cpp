@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <thread>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -37,6 +38,8 @@
 #include <QTextDocumentFragment>
 #include <QTimer>
 #include <QVBoxLayout>
+#include "common/hardware_tier.h"
+#include "common/memory_detect.h"
 #include "common/scm_rev.h"
 #include "common/settings.h"
 #include "lichii/configuration/configuration_shared.h"
@@ -1203,10 +1206,23 @@ int PerformancePresetIndex(const PerformancePreset& values) {
     return -1;
 }
 
+Settings::HardwareInfo DetectHardware(const VkDeviceInfo::Record* device) {
+    Settings::HardwareInfo info{};
+    info.cpu_threads = std::thread::hardware_concurrency();
+    info.ram_mb = Common::GetMemInfo().TotalPhysicalMemory >> 20;
+    if (device != nullptr) {
+        info.has_gpu = true;
+        info.gpu_name_tier =
+            SuggestedPresetTier(QString::fromStdString(device->name), device->fsr4_capable);
+        info.gpu_integrated = device->integrated;
+        info.vram_mb = device->vram_mb;
+    }
+    return info;
+}
+
+// Arnix: Auto weighs the GPU type, VRAM, CPU threads and RAM, not only the GPU's name.
 int SuggestedPresetTier(const VkDeviceInfo::Record* device) {
-    return device == nullptr
-               ? 0
-               : SuggestedPresetTier(QString::fromStdString(device->name), device->fsr4_capable);
+    return Settings::SuggestHardwareTier(DetectHardware(device));
 }
 
 QString PerformancePresetName(int index) {

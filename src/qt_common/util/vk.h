@@ -57,13 +57,16 @@ namespace VkDeviceInfo {
 class Record {
 public:
     explicit Record(std::string_view name, const std::vector<VkPresentModeKHR>& vsync_modes,
-                    bool has_broken_compute, bool fsr4_capable);
+                    bool has_broken_compute, bool fsr4_capable, bool integrated = false,
+                    u64 vram_mb = 0);
     ~Record();
 
     const std::string name;
     const std::vector<VkPresentModeKHR> vsync_support;
     const bool has_broken_compute;
     const bool fsr4_capable; ///< VideoCommon::IsFsr4CapableGpu, IsFsr4PortGpu on Linux
+    const bool integrated;   ///< Arnix: integrated GPU (shares system memory)
+    const u64 vram_mb;       ///< Arnix: largest device-local memory heap in MiB
 };
 
 // TODO(crueter): Port some configure_graphics.cpp stuff

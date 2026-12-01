@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QWidget>
+#include "common/hardware_tier.h"
 #include "common/settings_enums.h"
 
 class QComboBox;
@@ -68,6 +69,8 @@ int PerformancePresetIndex(const PerformancePreset& values);
 int SuggestedPresetTier(const QString& gpu_name, bool fsr4_capable);
 /// The preset Auto picks for a GPU: 0 Low, 1 Mid, 2 High. Without a GPU it is Low.
 int SuggestedPresetTier(const VkDeviceInfo::Record* device);
+/// Arnix: the GPU, CPU and RAM facts Auto uses for this computer.
+Settings::HardwareInfo DetectHardware(const VkDeviceInfo::Record* device);
 QString PerformancePresetName(int index);
 
 /// A performance preset choice of Settings > General: Auto, Low-end, Mid-range or High-end.

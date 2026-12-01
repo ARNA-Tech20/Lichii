@@ -759,6 +759,7 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     } else {
         VkDeviceInfo::PopulateRecords(vk_device_records, this->window()->windowHandle());
     }
+    AutoOptimizeOnStartup();
 
     // On macOS, SDL video would pump AppKit events alongside Qt and disrupt native menus.
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -2196,6 +2197,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Eden_Dependencies, &MainWindow::OnEdenDependencies);
     connect_menu(ui->action_Apply_Recommended_Settings, &MainWindow::OnApplyRecommendedSettings);
     connect_menu(ui->action_Low_End_Preset, &MainWindow::OnApplyLowEndPreset);
+    connect_menu(ui->action_Auto_Optimize, &MainWindow::OnAutoOptimizeForThisPc);
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -5739,6 +5741,91 @@ void MainWindow::OnApplyRecommendedSettings() {
     }
     const auto changes = FrontendCommon::ApplyRecommendedSettings(Settings::values);
     LOG_INFO(Config, "Applied the recommended settings: {} changed", changes.size());
+    Settings::UpdateGPUAccuracy();
+    OnSaveConfig();
+    UpdateStatusButtons();
+    RecommendedSettingsDialog::ShowApplied(this, changes);
+}
+
+int MainWindow::ApplyAutoPresetForThisPc() {
+    const u32 device = Settings::values.vulkan_device.GetValue(true);
+    const VkDeviceInfo::Record* record =
+        device < vk_device_records.size() ? &vk_device_records[device] : nullptr;
+    const int tier = Spotlight::SuggestedPresetTier(record);
+    const auto& preset = Spotlight::PerformancePresets[static_cast<std::size_t>(tier)];
+    Settings::values.resolution_setup.SetValue(preset.resolution);
+    Settings::values.scaling_filter.SetValue(preset.filter);
+    Settings::values.anti_aliasing.SetValue(preset.anti_aliasing);
+    Settings::values.frame_gen.SetValue(preset.frame_generation);
+    config->SetAutoGraphicsPreset(true);
+    const auto info = Spotlight::DetectHardware(record);
+    config->SetHardwareSignature(
+        Settings::HardwareSignature(record != nullptr ? record->name : std::string{}, info));
+    LOG_INFO(Config,
+             "Arnix Auto preset: tier {} for GPU \"{}\" (integrated {}, VRAM {} MiB), {} CPU "
+             "threads, {} MiB RAM",
+             tier, record != nullptr ? record->name : std::string{"none"}, info.gpu_integrated,
+             info.vram_mb, info.cpu_threads, info.ram_mb);
+    return tier;
+}
+
+void MainWindow::AutoOptimizeOnStartup() {
+    const u32 device = Settings::values.vulkan_device.GetValue(true);
+    const VkDeviceInfo::Record* record =
+        device < vk_device_records.size() ? &vk_device_records[device] : nullptr;
+    const std::string signature = Settings::HardwareSignature(
+        record != nullptr ? record->name : std::string{}, Spotlight::DetectHardware(record));
+    const std::string previous = config->HardwareSignature();
+    if (signature == previous) {
+        return;
+    }
+    // First start of Arnix, or Auto is on and the computer changed: pick for this computer.
+    // A preset the user chose by hand on this computer is kept.
+    if (!previous.empty() && !config->IsAutoGraphicsPreset()) {
+        config->SetHardwareSignature(signature);
+        config->SaveAllValues();
+        return;
+    }
+    ApplyAutoPresetForThisPc();
+    // The emulated system is not set up this early, so only the config file is written.
+    config->SaveAllValues();
+}
+
+void MainWindow::OnAutoOptimizeForThisPc() {
+    if (emulation_running) {
+        return;
+    }
+    const u32 device = Settings::values.vulkan_device.GetValue(true);
+    const VkDeviceInfo::Record* record =
+        device < vk_device_records.size() ? &vk_device_records[device] : nullptr;
+    const auto info = Spotlight::DetectHardware(record);
+    const int tier = Spotlight::SuggestedPresetTier(record);
+    const QString gpu = record != nullptr ? QString::fromStdString(record->name) : tr("Unknown");
+    const QString gpu_kind = record == nullptr        ? tr("unknown")
+                             : info.gpu_integrated   ? tr("integrated")
+                                                     : tr("dedicated, %1 GB VRAM")
+                                                         .arg(QString::number(info.vram_mb / 1024.0,
+                                                                              'f', 1));
+    const auto answer = QMessageBox::question(
+        this, tr("Auto-Optimize for This PC"),
+        tr("Arnix found:\n\nGPU: %1 (%2)\nCPU threads: %3\nRAM: %4 GB\n\nIt will use the "
+           "%5 graphics preset and the recommended settings for every game, wherever the "
+           "game is stored. Games keep the frame rate they were made for (most run at 30 or 60 "
+           "FPS); this gives them the best chance to hold it on this computer.\n\nUndo the "
+           "recommended settings with Help > Restore My Previous Settings.\n\nContinue?")
+            .arg(gpu, gpu_kind, QString::number(info.cpu_threads),
+                 QString::number((info.ram_mb + 512) / 1024),
+                 Spotlight::PerformancePresetName(tier)));
+    if (answer != QMessageBox::Yes || emulation_running) {
+        return;
+    }
+    auto changes = FrontendCommon::ApplyRecommendedSettings(Settings::values);
+    ApplyAutoPresetForThisPc();
+    const std::size_t games_switched = Config::UseGlobalInAllGames(
+        {&Settings::values.resolution_setup, &Settings::values.scaling_filter,
+         &Settings::values.anti_aliasing, &Settings::values.frame_gen});
+    LOG_INFO(Config, "Auto-Optimize: {} recommended settings changed, {} game configs follow it",
+             changes.size(), games_switched);
     Settings::UpdateGPUAccuracy();
     OnSaveConfig();
     UpdateStatusButtons();
