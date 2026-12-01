@@ -424,6 +424,7 @@ private slots:
     void OnEdenDependencies();
     void OnApplyRecommendedSettings();
     void OnRestorePreviousSettings();
+    void OnApplyLowEndPreset();
     void OnDataDialog();
     void OnFocusLibrarySearch();
     void OnToggleStatusBar();

@@ -11,8 +11,8 @@ QPushButton[pill="true"] { font: 600 13px "Lexend"; min-height: 34px; max-height
                            border-radius: 17px; background: #14ffffff; border: none; color: #ffffff; }
 QPushButton[pill="true"]:hover { background: #1fffffff; }
 QPushButton[pill="true"]:disabled { color: #73ffffff; }
-QPushButton[pill="true"][kind="destructive"] { background: #1fff8fae; color: #ff8fae; min-height: 36px; max-height: 36px; border-radius: 18px; }
-QPushButton[pill="true"][kind="destructive"]:hover { background: #2eff8fae; }
+QPushButton[pill="true"][kind="destructive"] { background: #1f5eead4; color: #5eead4; min-height: 36px; max-height: 36px; border-radius: 18px; }
+QPushButton[pill="true"][kind="destructive"]:hover { background: #2e5eead4; }
 QToolButton#revert { background: transparent; border: none; border-radius: 17px; }
 QToolButton#revert:hover { background: #14ffffff; }
 QGraphicsView#image { background: transparent; border: none; }</string></property>

@@ -241,6 +241,7 @@
     <addaction name="separator"/>
     <addaction name="action_Apply_Recommended_Settings"/>
     <addaction name="action_Restore_Previous_Settings"/>
+    <addaction name="action_Low_End_Preset"/>
     <addaction name="separator"/>
     <addaction name="action_Check_For_Updates"/>
     <addaction name="action_Whats_New"/>
@@ -452,6 +453,11 @@
   <action name="action_Apply_Recommended_Settings">
    <property name="text">
     <string>Apply Recommended &amp;Settings...</string>
+   </property>
+  </action>
+  <action name="action_Low_End_Preset">
+   <property name="text">
+    <string>Optimize for &amp;Low-End PC...</string>
    </property>
   </action>
   <action name="action_Restore_Previous_Settings">

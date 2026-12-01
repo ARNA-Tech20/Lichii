@@ -276,7 +276,7 @@ WhatsNewDialog::WhatsNewDialog(quint32 build, QDate build_date, bool include_pen
     archive->setText(tr("All releases"));
     connect(archive, &QToolButton::clicked, this, [] {
         QDesktopServices::openUrl(
-            QUrl(QStringLiteral("https://github.com/zortos293/Lichii/releases")));
+            QUrl(QStringLiteral("https://github.com/ARNA-Tech20/Lichii/releases")));
     });
     history->addWidget(archive, 0, 1, Qt::AlignHCenter);
 
@@ -299,7 +299,7 @@ void WhatsNewDialog::ShowRelease(qsizetype index) {
     }
     current_index = index;
     const auto& release = releases[index];
-    const auto build = release.build ? tr("Lichii build %1").arg(release.build) : tr("Lichii");
+    const auto build = release.build ? tr("Arnix build %1").arg(release.build) : tr("Arnix");
     metadata->setText(
         release.preview ? tr("Coming in the next release (preview)")
         : release.date.isValid()

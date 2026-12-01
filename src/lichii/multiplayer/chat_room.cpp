@@ -35,7 +35,7 @@
 namespace {
 
 constexpr std::array<const char*, 8> PlayerColors = {"#7EE2A8", "#8FB5FF", "#FFD37A", "#C9B3FF",
-                                                     "#FF8FAE", "#6FCACF", "#F7CD8A", "#E6A3E0"};
+                                                     "#5eead4", "#6FCACF", "#F7CD8A", "#E6A3E0"};
 
 } // namespace
 

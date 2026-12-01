@@ -114,6 +114,7 @@ int main(int argc, char* argv[]) {
     // Init settings params
     QCoreApplication::setOrganizationName(QStringLiteral("eden"));
     QCoreApplication::setApplicationName(QStringLiteral("Lichii"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Arnix"));
 
     // Increases the maximum open file limit.
     // TODO: This should be common to all frontends.

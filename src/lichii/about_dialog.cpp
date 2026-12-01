@@ -130,7 +130,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
     identity_row->addWidget(logo);
     auto* identity = new QVBoxLayout;
     identity->setSpacing(4);
-    auto* name = new QLabel(QStringLiteral("Lichii"), this);
+    auto* name = new QLabel(QStringLiteral("Arnix"), this);
     name->setFont(Spotlight::DisplayFont(34));
     identity->addWidget(name);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -147,8 +147,9 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
 
     auto* about = AboutLabel(this, QStringLiteral("labelAbout"), Spotlight::Font(13, 400),
                              Spotlight::Color::TextSecondary());
-    about->setText(tr("Lichii is an experimental open-source emulator for the Nintendo Switch 2, "
-                      "based on Eglantine and Eden.\n\nThis software should not be used to play "
+    about->setText(tr("Arnix is a personal fork of Lichii by zortos293, an experimental open-source "
+                      "emulator based on Eglantine, Eden, yuzu and Sudachi. Arnix is not "
+                      "affiliated with Nintendo or the Lichii project.\n\nThis software should not be used to play "
                       "games you have not legally obtained."));
     layout->addWidget(about);
 
@@ -162,8 +163,9 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
     links_layout->setContentsMargins(0, 0, 0, 0);
     links_layout->setSpacing(0);
     const std::pair<QString, QString> link_targets[] = {
-        {tr("Source Code"), QStringLiteral("https://github.com/zortos293/Eglantine")},
-        {tr("Report an Issue"), QStringLiteral("https://github.com/zortos293/Eglantine/issues")},
+        {tr("Source Code"), QStringLiteral("https://github.com/ARNA-Tech20/Lichii")},
+        {tr("Report an Issue"), QStringLiteral("https://github.com/ARNA-Tech20/Lichii/issues")},
+        {tr("Upstream (Lichii)"), QStringLiteral("https://github.com/zortos293/Lichii")},
         {tr("Credits and License"),
          QStringLiteral("https://github.com/zortos293/Eglantine#credits-and-license")},
     };

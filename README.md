@@ -5,6 +5,26 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
+<p align="center">
+  <img src="dist/branding/lichii_icon_with_logo.png" alt="Arnix" width="520">
+</p>
+
+# Arnix
+
+Arnix is a personal fork of [Lichii](https://github.com/zortos293/Lichii) by zortos293, maintained by ARNA-Tech20.
+It keeps Lichii's emulator core and adds:
+
+- **Its own look**: new Arnix logo and a teal and amber colour palette across the interface.
+- **Optimize for Low-End PC** (Help menu): applies the recommended settings, renders at 0.75x with FSR upscaling and turns off anti-aliasing. Undo it with *Help > Restore My Previous Settings*.
+- **Updates from this fork**: the built-in update checker reads this repository's releases.
+
+Arnix is not affiliated with Nintendo or with the Lichii project. It ships no games, keys or firmware.
+Use only homebrew, or games and system files you dumped from a console you own where permitted by law.
+
+Licensed under GPL-3.0-or-later, like Lichii and the projects it builds on. The full upstream README follows.
+
+---
+
 <h2 align="center">⚠️ Lichii has no official website ⚠️</h2>
 
 > [!CAUTION]

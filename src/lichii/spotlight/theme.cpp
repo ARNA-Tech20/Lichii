@@ -57,7 +57,7 @@ QString ResolveStyleSheet(QString sheet) {
         {"ink", Text()}, {"warning", Warning()}, {"warningText", WarningText()},
         {"info", Info()}, {"success", Success()},
         {"primaryHover", Pick(0xff5c7a, 0x8a1945)}, {"primaryDown", Pick(0xff7d95, 0x74143a)},
-        {"progressFill", Pick(0xff6b95, 0xf3b9cd)}, {"disabledThumb", Pick(0x6b6d73, 0x9d97a5)},
+        {"progressFill", Pick(0x2dd4bf, 0x99f6e4)}, {"disabledThumb", Pick(0x6b6d73, 0x9d97a5)},
         {"inputSection", Pick(0x232629, 0xece8ef)},
         {"inputSectionRaised", Pick(0x31363b, 0xe2dde6)},
         {"inputStroke", Pick(0x76797c, 0x7b7381)},

@@ -2195,6 +2195,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_About, &MainWindow::OnAbout);
     connect_menu(ui->action_Eden_Dependencies, &MainWindow::OnEdenDependencies);
     connect_menu(ui->action_Apply_Recommended_Settings, &MainWindow::OnApplyRecommendedSettings);
+    connect_menu(ui->action_Low_End_Preset, &MainWindow::OnApplyLowEndPreset);
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -5738,6 +5739,34 @@ void MainWindow::OnApplyRecommendedSettings() {
     }
     const auto changes = FrontendCommon::ApplyRecommendedSettings(Settings::values);
     LOG_INFO(Config, "Applied the recommended settings: {} changed", changes.size());
+    Settings::UpdateGPUAccuracy();
+    OnSaveConfig();
+    UpdateStatusButtons();
+    RecommendedSettingsDialog::ShowApplied(this, changes);
+}
+
+// Arnix: one click preset for weaker PCs. Starts from the recommended settings (so
+// "Restore My Previous Settings" can still undo them), then lowers the render resolution and
+// lets FSR upscale back to the window size.
+void MainWindow::OnApplyLowEndPreset() {
+    if (emulation_running) {
+        return;
+    }
+    const auto answer = QMessageBox::question(
+        this, tr("Optimize for Low-End PC"),
+        tr("This applies the recommended settings, then renders at 0.75x resolution with FSR "
+           "upscaling and no anti-aliasing.\n\nGames look slightly softer but run faster on "
+           "integrated or older graphics. You can undo it with Help > Restore My Previous "
+           "Settings.\n\nContinue?"));
+    if (answer != QMessageBox::Yes || emulation_running) {
+        return;
+    }
+    auto changes = FrontendCommon::ApplyRecommendedSettings(Settings::values);
+    Settings::values.resolution_setup.SetValue(Settings::ResolutionSetup::Res3_4X);
+    Settings::values.scaling_filter.SetValue(Settings::ScalingFilter::Fsr);
+    Settings::values.anti_aliasing.SetValue(Settings::AntiAliasing::None);
+    LOG_INFO(Config, "Applied the low-end PC preset: {} recommended settings changed",
+             changes.size());
     Settings::UpdateGPUAccuracy();
     OnSaveConfig();
     UpdateStatusButtons();
