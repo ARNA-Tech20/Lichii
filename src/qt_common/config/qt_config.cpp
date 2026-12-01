@@ -90,7 +90,8 @@ void QtConfig::SetAutoGraphicsPreset(bool enabled) {
 
 std::string QtConfig::HardwareSignature() {
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
-    std::string signature = ReadStringSetting("arnix_hardware_signature", std::string{});
+    // No default: with one, the reader returns it whenever the key has no "\\default" entry.
+    std::string signature = ReadStringSetting("arnix_hardware_signature");
     EndGroup();
     return signature;
 }
