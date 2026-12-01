@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <vector>
 #include <memory>
 #include <string>
 #include "common/settings.h"
@@ -50,6 +52,12 @@ public:
     /// leaving the rest of that file and the loaded settings as they are.
     static void SaveGameValue(const std::string& config_name, const Settings::BasicSetting& setting,
                               const std::string& value);
+
+    /// Arnix: makes every game's config (custom/*.ini) follow the global value of these settings,
+    /// so a global preset reaches games that had their own override. Returns how many game
+    /// configs were changed.
+    static std::size_t UseGlobalInAllGames(
+        const std::vector<const Settings::BasicSetting*>& settings);
 
 protected:
     explicit Config(ConfigType config_type = ConfigType::GlobalConfig);

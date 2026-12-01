@@ -106,6 +106,25 @@ public:
         WriteToIni();
     }
 
+    // Returns true when the game had its own value for at least one of the settings.
+    bool UseGlobal(const std::vector<const Settings::BasicSetting*>& settings) {
+        bool changed = false;
+        for (const auto* setting : settings) {
+            const std::string key = AdjustKey(setting->GetLabel());
+            BeginGroup(Settings::TranslateCategory(setting->GetCategory()));
+            const std::string use_global_key = std::string(key).append("\\use_global");
+            if (!ReadBooleanSetting(use_global_key, std::make_optional(true))) {
+                WriteBooleanSetting(use_global_key, true);
+                changed = true;
+            }
+            EndGroup();
+        }
+        if (changed) {
+            WriteToIni();
+        }
+        return changed;
+    }
+
 private:
     void ReloadAllValues() override {}
     void SaveAllValues() override {}
@@ -131,6 +150,26 @@ private:
 };
 
 } // namespace
+
+std::size_t Config::UseGlobalInAllGames(
+    const std::vector<const Settings::BasicSetting*>& settings) {
+    const auto custom_dir = FS::GetEdenPath(FS::EdenPath::ConfigDir) / "custom";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(custom_dir, ec)) {
+        return 0;
+    }
+    std::size_t changed = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(custom_dir, ec)) {
+        if (!entry.is_regular_file(ec) || entry.path().extension() != ".ini") {
+            continue;
+        }
+        GameConfigWriter writer(FS::PathToUTF8String(entry.path().stem()));
+        if (writer.UseGlobal(settings)) {
+            ++changed;
+        }
+    }
+    return changed;
+}
 
 void Config::SaveGameValue(const std::string& config_name, const Settings::BasicSetting& setting,
                            const std::string& value) {

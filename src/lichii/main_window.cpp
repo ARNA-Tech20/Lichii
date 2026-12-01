@@ -5756,8 +5756,11 @@ void MainWindow::OnApplyLowEndPreset() {
         this, tr("Optimize for Low-End PC"),
         tr("This applies the recommended settings, then renders at 0.75x resolution with FSR "
            "upscaling and no anti-aliasing.\n\nGames look slightly softer but run faster on "
-           "integrated or older graphics. You can undo it with Help > Restore My Previous "
-           "Settings.\n\nContinue?"));
+           "integrated or older graphics. It is used by every game, wherever the game is "
+           "stored (game folders, other drives or SD cards), and games with their own "
+           "resolution, upscaling or anti-aliasing setting are switched to follow it.\n\n"
+           "You can undo the global part with Help > Restore My Previous Settings.\n\n"
+           "Continue?"));
     if (answer != QMessageBox::Yes || emulation_running) {
         return;
     }
@@ -5765,8 +5768,14 @@ void MainWindow::OnApplyLowEndPreset() {
     Settings::values.resolution_setup.SetValue(Settings::ResolutionSetup::Res3_4X);
     Settings::values.scaling_filter.SetValue(Settings::ScalingFilter::Fsr);
     Settings::values.anti_aliasing.SetValue(Settings::AntiAliasing::None);
-    LOG_INFO(Config, "Applied the low-end PC preset: {} recommended settings changed",
-             changes.size());
+    // Per-game overrides would otherwise win over the preset for those games.
+    const std::size_t games_switched = Config::UseGlobalInAllGames(
+        {&Settings::values.resolution_setup, &Settings::values.scaling_filter,
+         &Settings::values.anti_aliasing});
+    LOG_INFO(Config,
+             "Applied the low-end PC preset: {} recommended settings changed, {} game configs "
+             "now follow it",
+             changes.size(), games_switched);
     Settings::UpdateGPUAccuracy();
     OnSaveConfig();
     UpdateStatusButtons();
