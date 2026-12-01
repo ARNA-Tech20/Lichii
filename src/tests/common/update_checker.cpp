@@ -234,6 +234,7 @@ TEST_CASE("Failed release requests are classified by status", "[updater]") {
 
 TEST_CASE("Lichii does not select Eden or lookalike download URLs", "[updater]") {
     const std::string url = GENERATE(
+        Catch::Generators::as<std::string>{},
         "https://github.com/eden-emu/eden/releases/download/build-71/lichii-windows-x86_64.zip",
         DownloadBase() + "build-70/lichii-windows-x86_64.zip",
         DownloadBase() + "build-71/"
