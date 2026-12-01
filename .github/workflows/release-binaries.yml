@@ -11,6 +11,10 @@ on:
         description: Include the staged What's New notes for this release
         type: boolean
         default: false
+      allow_partial:
+        description: "Arnix: publish even if some platforms (e.g. macOS, whose fork runners can stay queued) did not build"
+        type: boolean
+        default: false
       nsight_aftermath:
         description: Build Windows with Nsight Aftermath GPU crash dumps (test builds only, no NVIDIA files shipped)
         type: boolean
@@ -790,7 +794,11 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: github.event_name == 'push' || inputs.publish_release
+    # Arnix: with allow_partial the release goes out with the platforms that did build.
+    if: >-
+      always() && (github.event_name == 'push' || inputs.publish_release) &&
+      (needs.build.result == 'success' ||
+       (inputs.allow_partial && (needs.build.result == 'failure' || needs.build.result == 'cancelled')))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
