@@ -701,7 +701,7 @@ void PostProcessChain::UpdateUniforms(Effect& effect, size_t image_index, f32 de
     std::vector<u8> staging(effect.uniform_size, 0);
     const f32 elapsed =
         std::chrono::duration<f32>(std::chrono::steady_clock::now() - m_start).count();
-    const auto overrides = VideoCore::FxChain::Instance().EntryValues(effect.entry_index);
+    const auto overrides = VideoCore::FxChain::Instance().SnapshotValues(effect.entry_index);
 
     for (auto& uniform : effect.uniforms) {
         std::array<f32, 4> value = uniform.fallback;

@@ -1,0 +1,3 @@
+name=Arnix Vivid
+description=Arnix: richer colour and a crisp picture. Slightly warmer and more saturated, deeper blacks, then contrast adaptive sharpening.
+chain=Deband.fx|Deband|;NaturalColors.fx|NaturalColors|Luma=1.08,Chroma=1.25;Levels.fx|Levels|InputBlack=0.02,InputWhite=0.98;ArnixCAS.fx|ArnixCAS|Sharpness=0.6

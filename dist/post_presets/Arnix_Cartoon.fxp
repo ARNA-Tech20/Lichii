@@ -1,0 +1,3 @@
+name=Arnix Cartoon
+description=Arnix: for cartoon-style games such as Pokemon and Kirby. Strong contrast adaptive sharpening for clean outlines and brighter colour.
+chain=Deband.fx|Deband|;NaturalColors.fx|NaturalColors|Luma=1.05,Chroma=1.3;ArnixCAS.fx|ArnixCAS|Sharpness=0.9

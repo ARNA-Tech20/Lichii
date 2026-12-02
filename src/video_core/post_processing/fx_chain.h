@@ -75,11 +75,21 @@ public:
 
     void DropUnknownEntries();
 
+    /// Arnix: effects run after the chain, also when post-processing is off, and never stored in
+    /// the settings (per game colour). Snapshot() holds the chain, when enabled, then these.
+    void SetExtraEntries(std::vector<FxChainEntry> next);
+
+    bool HasExtraEntries() const;
+
+    /// The values of entry index of Snapshot(), current as the chain is edited.
+    std::map<std::string, std::array<f32, 4>> SnapshotValues(size_t index) const;
+
 private:
     FxChain() = default;
 
     mutable std::mutex mutex;
     std::vector<FxChainEntry> entries;
+    std::vector<FxChainEntry> extra_entries;
     std::atomic<u64> generation{1};
 };
 

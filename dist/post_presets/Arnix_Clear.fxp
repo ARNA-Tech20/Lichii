@@ -1,0 +1,3 @@
+name=Arnix Clear
+description=Arnix: a light clean-up for weak GPUs. Smooths banded skies and sharpens with contrast adaptive sharpening, which keeps outlines crisp without halos.
+chain=Deband.fx|Deband|;ArnixCAS.fx|ArnixCAS|Sharpness=0.45

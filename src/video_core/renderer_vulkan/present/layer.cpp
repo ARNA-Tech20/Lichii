@@ -287,7 +287,8 @@ void Layer::SetPostProcessPass(const Device& device, bool is_applet) {
     };
 
     const u64 generation = VideoCore::FxChain::Instance().Snapshot().generation;
-    const bool enabled = Settings::values.post_shader_enabled.GetValue();
+    const bool enabled = Settings::values.post_shader_enabled.GetValue() ||
+                         VideoCore::FxChain::Instance().HasExtraEntries();
 
     if (post_process_generation == generation && post_process_enabled == enabled &&
         post_process_extent.width == render_area.width &&
@@ -304,7 +305,7 @@ void Layer::SetPostProcessPass(const Device& device, bool is_applet) {
     post_process_extent = render_area;
     post_process.reset();
 
-    if (!enabled || VideoCore::FxChain::Instance().Size() == 0) {
+    if (!enabled || VideoCore::FxChain::Instance().Snapshot().entries.empty()) {
         return;
     }
 

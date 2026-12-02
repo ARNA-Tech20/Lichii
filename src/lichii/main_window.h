@@ -434,6 +434,9 @@ private slots:
     void OnInstallModPacks();
     void OnSaveBackupSettings();
     void OnUpdateChannel();
+#ifdef HAS_RESHADE
+    void OnLookAndColour();
+#endif
     void OnSaveSyncSettings();
     /// Arnix: brings the game's save in line with the shared (Google Drive) folder. `starting`
     /// is true before the game boots, false after it stopped.
@@ -707,6 +710,7 @@ private:
     QString current_game_title;
     /// Arnix: the game whose saves are backed up when emulation stops.
     u64 backup_title_id{};
+    QMenu* look_menu = nullptr; ///< Arnix: the in-game Look choices
     bool power_warning_shown = false;
     bool low_memory_warning_shown = false;
     /// Arnix: a 60 FPS cheat found online for the running game's version, offered at stop.

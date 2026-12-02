@@ -335,7 +335,9 @@ endif()
 if (ENABLE_RESHADE)
     target_sources(lichii PRIVATE
         configuration/configure_post_processing.cpp
-        configuration/configure_post_processing.h)
+        configuration/configure_post_processing.h
+        arnix_look.cpp
+        arnix_look.h)
 endif()
 
 if (CXX_CLANG)

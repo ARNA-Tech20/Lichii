@@ -31,6 +31,8 @@ struct InGameControls {
     QMenu* anti_aliasing;
     /// Null in builds without post-processing.
     QMenu* effects;
+    /// Arnix: Fast, Balanced, Beautiful, Cartoon and Colour. Null without post-processing.
+    QMenu* look;
     QAction* settings;
     QAction* decrease_volume;
     QAction* increase_volume;
@@ -52,6 +54,7 @@ struct InGameSummary {
     QString accuracy;
     QString anti_aliasing;
     QString effects;
+    QString look; ///< Arnix
     /// 0 Auto, 1 Low, 2 Mid, 3 High; -1 when the values match no preset.
     int preset = -1;
     bool preset_global = true;
@@ -138,6 +141,7 @@ private:
     SegmentedControl* preset;
     ValueButton* resolution;
     ValueButton* frame_gen;
+    ValueButton* look = nullptr;
     SegmentedControl* console_mode;
     VolumeControl* volume;
 };

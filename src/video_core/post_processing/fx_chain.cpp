@@ -145,11 +145,48 @@ FxChain& FxChain::Instance() {
 }
 
 FxChainSnapshot FxChain::Snapshot() const {
+    const bool enabled = Settings::values.post_shader_enabled.GetValue();
     std::scoped_lock lock{mutex};
-    return FxChainSnapshot{
-        .entries = entries,
+    FxChainSnapshot snapshot{
+        .entries = enabled ? entries : std::vector<FxChainEntry>{},
         .generation = generation.load(std::memory_order_relaxed),
     };
+    snapshot.entries.insert(snapshot.entries.end(), extra_entries.begin(), extra_entries.end());
+    return snapshot;
+}
+
+void FxChain::SetExtraEntries(std::vector<FxChainEntry> next) {
+    {
+        std::scoped_lock lock{mutex};
+        const bool same_effects = std::ranges::equal(
+            extra_entries, next, [](const FxChainEntry& a, const FxChainEntry& b) {
+                return a.file == b.file && a.technique == b.technique;
+            });
+        extra_entries = std::move(next);
+        if (same_effects) {
+            // Only values changed: the renderer reads them every frame, no rebuild needed.
+            return;
+        }
+    }
+    generation.fetch_add(1, std::memory_order_relaxed);
+}
+
+std::map<std::string, std::array<f32, 4>> FxChain::SnapshotValues(size_t index) const {
+    const bool enabled = Settings::values.post_shader_enabled.GetValue();
+    std::scoped_lock lock{mutex};
+    if (enabled) {
+        if (index < entries.size()) {
+            return entries[index].values;
+        }
+        index -= entries.size();
+    }
+    return index < extra_entries.size() ? extra_entries[index].values
+                                        : std::map<std::string, std::array<f32, 4>>{};
+}
+
+bool FxChain::HasExtraEntries() const {
+    std::scoped_lock lock{mutex};
+    return !extra_entries.empty();
 }
 
 std::vector<FxChainEntry> FxChain::Entries() const {

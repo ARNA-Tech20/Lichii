@@ -177,6 +177,7 @@
     </property>
     <addaction name="action_Install_Mod_Packs"/>
     <addaction name="action_Save_Backup"/>
+    <addaction name="action_Look_Colour"/>
     <addaction name="action_Save_Sync"/>
     <addaction name="action_Update_Channel"/>
     <widget class="QMenu" name="menu_cabinet_applet">
@@ -274,6 +275,11 @@
   <action name="action_Update_Channel">
    <property name="text">
     <string>Update &amp;Channel...</string>
+   </property>
+  </action>
+  <action name="action_Look_Colour">
+   <property name="text">
+    <string>&amp;Look &amp;&amp; Colour...</string>
    </property>
   </action>
   <action name="action_Save_Sync">

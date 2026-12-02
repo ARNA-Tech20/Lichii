@@ -32,6 +32,7 @@ add_executable(tests
     video_core/writeback_switches.cpp
     video_core/gpu_timestamp.cpp
     video_core/semaphore_waiters.cpp
+    video_core/fx_chain_extra.cpp
     video_core/hdr_output.cpp
     video_core/host_vsync.cpp
     video_core/wait_stall.cpp

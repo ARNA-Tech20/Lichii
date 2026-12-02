@@ -836,6 +836,9 @@ InGameMenu::InGameMenu(const Actions& actions, QWidget* parent)
     row(tr("Preset"), preset, &preset_note);
     resolution = dropdown(tr("Resolution"), actions.controls.filter);
     frame_gen = dropdown(tr("Frame generation"), actions.controls.frame_gen);
+    if (actions.controls.look != nullptr) {
+        look = dropdown(tr("Look"), actions.controls.look);
+    }
     console_mode = new SegmentedControl({tr("Docked"), tr("Handheld")},
                                         SegmentedControl::Kind::Accent, 38, content);
     row(tr("Console mode"), console_mode);
@@ -910,6 +913,9 @@ void InGameMenu::SetSummary(const InGameSummary& summary_) {
                              ? summary.filter
                              : tr("%1 · %2").arg(summary.resolution, summary.filter));
     frame_gen->SetValue(summary.frame_gen);
+    if (look != nullptr) {
+        look->SetValue(summary.look);
+    }
     const QString scope = summary.preset_global ? tr("Global") : tr("This game");
     preset_note->setText(summary.preset < 0 ? tr("%1 · Custom").arg(scope) : scope);
     const QSignalBlocker blocker(preset);

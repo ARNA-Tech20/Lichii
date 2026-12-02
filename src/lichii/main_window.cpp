@@ -28,6 +28,7 @@
 #include "render/performance_overlay.h"
 #ifdef HAS_RESHADE
 #include "configuration/configure_post_processing.h"
+#include "lichii/arnix_look.h"
 #include "video_core/post_processing/fx_preset.h"
 #endif
 #include "updater/update_dialog.h"
@@ -1571,6 +1572,25 @@ void MainWindow::InitializeWidgets() {
     effects->addSeparator();
     effects->addAction(tr("Configure Effects…"), this, &MainWindow::OnPostProcessingShaders);
     UpdatePostShaderText();
+
+    // Arnix: one-click looks, and per game colour.
+    look_menu = make_submenu(quick_controls, tr("Look"));
+    auto* looks = new QActionGroup(look_menu);
+    for (const auto look : ArnixLook::Looks) {
+        auto* action = look_menu->addAction(ArnixLook::LookName(look), this, [this, look] {
+            ArnixLook::ApplyLook(look);
+            config->SaveAllValues();
+            UpdatePostShaderText();
+            UpdateInGameGraphicsSummary();
+        });
+        action->setCheckable(true);
+        action->setToolTip(ArnixLook::LookDescription(look));
+        looks->addAction(action);
+        connect(look_menu, &QMenu::aboutToShow, action,
+                [action, look] { action->setChecked(ArnixLook::CurrentLook() == look); });
+    }
+    look_menu->addSeparator();
+    look_menu->addAction(tr("Colour…"), this, &MainWindow::OnLookAndColour);
 #endif
 
     auto* audio = make_submenu(quick_controls, tr("Audio"), u"speaker-high");
@@ -1661,6 +1681,7 @@ void MainWindow::InitializeWidgets() {
                                              .accuracy = accuracy,
                                              .anti_aliasing = antialiasing,
                                              .effects = effects,
+                                             .look = look_menu,
                                              .settings = ui->action_Configure_Current_Game,
                                              .decrease_volume = decrease_volume,
                                              .increase_volume = increase_volume,
@@ -2257,6 +2278,11 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Save_Backup, &MainWindow::OnSaveBackupSettings);
     connect_menu(ui->action_Update_Channel, &MainWindow::OnUpdateChannel);
     connect_menu(ui->action_Save_Sync, &MainWindow::OnSaveSyncSettings);
+#ifdef HAS_RESHADE
+    connect_menu(ui->action_Look_Colour, &MainWindow::OnLookAndColour);
+#else
+    ui->action_Look_Colour->setVisible(false);
+#endif
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -2876,6 +2902,9 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         QtCommon::system->HIDCore().ReloadInputDevices();
         QtCommon::system->ApplySettings();
     }
+#ifdef HAS_RESHADE
+    ArnixLook::ApplyColour(ArnixLook::ColourFor(*config, title_id));
+#endif
 
     if (idle_warm_dialog) {
         static_cast<QDialog*>(idle_warm_dialog.data())->reject(); // The game needs the CPU now
@@ -3398,6 +3427,9 @@ void MainWindow::OnEmulationStopped() {
     if (bug_report_dialog) {
         bug_report_dialog->StopCapture();
     }
+#ifdef HAS_RESHADE
+    ArnixLook::ApplyColour({});
+#endif
     if (backup_title_id != 0) {
         SyncSave(backup_title_id, false);
         BackUpSavesOf(std::exchange(backup_title_id, 0), current_game_title);
@@ -6151,6 +6183,18 @@ void MainWindow::SyncSave(u64 title_id, bool starting) {
     }
 }
 
+#ifdef HAS_RESHADE
+void MainWindow::OnLookAndColour() {
+    const u64 title_id = emulation_running ? backup_title_id : 0;
+    ArnixLook::LookDialog dialog(*config, title_id, current_game_title, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        config->SaveAllValues();
+    }
+    UpdatePostShaderText();
+    UpdateInGameGraphicsSummary();
+}
+#endif
+
 void MainWindow::OnUpdateChannel() {
     const bool test = config->ArnixValue("update_channel") == "test";
     QMessageBox box(QMessageBox::Question, tr("Update Channel"),
@@ -7943,6 +7987,10 @@ void MainWindow::UpdateInGameGraphicsSummary() {
                                values.scaling_filter.UsingGlobal() &&
                                values.anti_aliasing.UsingGlobal() && values.frame_gen.UsingGlobal();
     const bool auto_preset = preset_global ? config->IsAutoGraphicsPreset() : per_game_auto_preset;
+    QString look;
+#ifdef HAS_RESHADE
+    look = ArnixLook::LookName(ArnixLook::CurrentLook());
+#endif
     const Spotlight::InGameSummary summary{
         .renderer = text(ConfigurationShared::renderer_backend_texts_map,
                          values.renderer_backend.GetValue()),
@@ -7955,6 +8003,7 @@ void MainWindow::UpdateInGameGraphicsSummary() {
         .anti_aliasing =
             text(ConfigurationShared::anti_aliasing_texts_map, values.anti_aliasing.GetValue()),
         .effects = effects,
+        .look = look,
         .preset = preset == -1 ? -1 : auto_preset && preset == auto_tier ? 0 : preset + 1,
         .preset_global = preset_global,
     };
