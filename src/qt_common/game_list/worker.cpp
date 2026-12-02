@@ -323,6 +323,20 @@ QList<QStandardItem*> MakeGameListEntry(const std::string& path, const std::stri
         new GameListItem(patch_versions),
     };
 }
+/// Arnix: a game is listed under Switch 2 when its main.npdm says so, or when its program ID
+/// starts with 04, which only Switch 2 programs use. The ID still works when the scan cannot
+/// read the program's metadata.
+bool IsSwitch2Listing(const Loader::AppLoader& loader, u64 program_id) {
+    if (loader.ReadSwitch2ProgramId(program_id).has_value()) {
+        return true;
+    }
+    if ((program_id >> 56) == 0x04) {
+        LOG_INFO(Frontend, "Listing {:016X} under Switch 2 by its program ID", program_id);
+        return true;
+    }
+    return false;
+}
+
 } // Anonymous namespace
 
 GameListWorker::GameListWorker(FileSys::VirtualFilesystem vfs_,
@@ -434,9 +448,8 @@ void GameListWorker::AddTitlesToGameList(GameListDir* parent_dir, GameListItemTy
 
         auto entry = MakeGameListEntry(file->GetFullPath(), name, file->GetSize(), icon, *loader,
                                        program_id, play_time_manager, patch, patch_cache);
-        entry[GameListModel::COLUMN_NAME]->setData(
-            loader->ReadSwitch2ProgramId(program_id).has_value(),
-            GameListItemPath::Switch2Role);
+        entry[GameListModel::COLUMN_NAME]->setData(IsSwitch2Listing(*loader, program_id),
+                                                   GameListItemPath::Switch2Role);
         auto pending = std::make_shared<PendingRow>(std::move(entry));
         RecordEvent([=](GameListModel* model) { model->AddEntry(pending->Release(), parent_dir); });
     }
@@ -565,9 +578,8 @@ void GameListWorker::ScanFileSystem(ScanTarget target, const std::vector<std::fi
 
                 auto entry = MakeGameListEntry(physical_name, name, size, icon, *app_loader, id,
                                                play_time_manager, patch, patch_cache);
-                entry[GameListModel::COLUMN_NAME]->setData(
-                    app_loader->ReadSwitch2ProgramId(id).has_value(),
-                    GameListItemPath::Switch2Role);
+                entry[GameListModel::COLUMN_NAME]->setData(IsSwitch2Listing(*app_loader, id),
+                                                           GameListItemPath::Switch2Role);
 
                 if (loose_dump) {
                     entry[GameListModel::COLUMN_SIZE]->setText(tr("Calculating..."));

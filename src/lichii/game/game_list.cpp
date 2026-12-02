@@ -387,8 +387,20 @@ void GameList::ShowSelectedGameMenu(const QPoint& position) {
     }
     Spotlight::Menu menu(this);
     menu.setMinimumWidth(270);
-    AddGamePopup(menu, game.data(GameListItemPath::ProgramIdRole).toULongLong(),
+    const u64 program_id = game.data(GameListItemPath::ProgramIdRole).toULongLong();
+    AddGamePopup(menu, program_id,
                  game.data(GameListItemPath::FullPathRole).toString().toStdString());
+    if (program_id != 0) {
+        // Arnix: put a game the scan placed wrong in the other library tab.
+        const bool switch2 = Lichii::PlatformOf(game) == Lichii::LibraryPlatform::Switch2;
+        menu.addSeparator();
+        auto* move = menu.addAction(switch2 ? tr("Show under Switch 1") : tr("Show under Switch 2"));
+        connect(move, &QAction::triggered, this, [this, program_id, switch2] {
+            Lichii::PlatformOverrides()[program_id] = !switch2;
+            emit PlatformOverridesChanged();
+            ApplyFilter();
+        });
+    }
     menu.exec(position);
 }
 

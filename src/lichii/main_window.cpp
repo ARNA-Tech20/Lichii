@@ -2104,6 +2104,24 @@ void MainWindow::ConnectWidgetEvents() {
 
     connect(game_list, &GameList::OpenPerGameGeneralRequested, this,
             &MainWindow::OnGameListOpenPerGameProperties);
+    // Arnix: games moved between the Switch 2 and Switch 1 tabs, as "<ID>:<1 or 0>" pairs.
+    for (const QString& pair :
+         QString::fromStdString(config->ArnixValue("platform_overrides")).split(u',')) {
+        const auto parts = pair.split(u':');
+        bool ok = false;
+        const u64 program_id = parts.value(0).toULongLong(&ok, 16);
+        if (ok && program_id != 0 && parts.size() == 2) {
+            Lichii::PlatformOverrides()[program_id] = parts[1] == QStringLiteral("1");
+        }
+    }
+    connect(game_list, &GameList::PlatformOverridesChanged, this, [this] {
+        QStringList pairs;
+        for (const auto& [program_id, switch2] : Lichii::PlatformOverrides()) {
+            pairs << QStringLiteral("%1:%2").arg(program_id, 16, 16, QLatin1Char('0')).arg(switch2);
+        }
+        config->SetArnixValue("platform_overrides", pairs.join(u',').toStdString());
+        config->SaveAllValues();
+    });
     connect(game_list, &GameList::LinkToRyujinxRequested, this, &MainWindow::OnLinkToRyujinx);
 
     connect(this, &MainWindow::UpdateInstallProgress, this, &MainWindow::IncrementInstallProgress);

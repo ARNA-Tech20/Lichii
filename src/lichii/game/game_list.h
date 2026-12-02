@@ -159,6 +159,8 @@ signals:
     void LibraryChanged(const QModelIndex& game, int count);
     void LibrarySortChanged(const QString& column_name);
     void LibraryEnabledChanged(bool enabled);
+    /// Arnix: the player moved a game between the Switch 2 and Switch 1 tabs.
+    void PlatformOverridesChanged();
 
 private slots:
     void OnPopulatingCompleted(const QStringList& watch_list);

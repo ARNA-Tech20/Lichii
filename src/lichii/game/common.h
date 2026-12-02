@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <map>
 #include <QRegularExpression>
 #include <QStandardItem>
 #include <QStandardItemModel>
@@ -16,9 +17,19 @@ namespace Lichii {
 enum class LibraryPlatform { All, Switch2, Switch1 };
 enum class LibrarySort { Recent, Name, PlayTime, Size };
 
+/// Arnix: games the player moved between Switch 2 and Switch 1 (program ID -> Switch 2).
+inline std::map<u64, bool>& PlatformOverrides() {
+    static std::map<u64, bool> overrides;
+    return overrides;
+}
+
 inline LibraryPlatform PlatformOf(const QModelIndex& game) {
-    if (game.data(GameListItemPath::ProgramIdRole).toULongLong() == 0) {
+    const u64 program_id = game.data(GameListItemPath::ProgramIdRole).toULongLong();
+    if (program_id == 0) {
         return LibraryPlatform::All;
+    }
+    if (const auto it = PlatformOverrides().find(program_id); it != PlatformOverrides().end()) {
+        return it->second ? LibraryPlatform::Switch2 : LibraryPlatform::Switch1;
     }
     return game.data(GameListItemPath::Switch2Role).toBool() ? LibraryPlatform::Switch2
                                                              : LibraryPlatform::Switch1;
