@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fmt/format.h>
 #include <codecvt>
 #include <cstdio>
 #include <cstring>
@@ -85,9 +86,8 @@ extern "C" {
 #include "core/loader/loader.h"
 #include "frontend_common/config.h"
 #include "frontend_common/firmware_manager.h"
-#ifdef ENABLE_UPDATE_CHECKER
-#include <fmt/format.h>
 #include "frontend_common/save_sync.h"
+#ifdef ENABLE_UPDATE_CHECKER
 #include "frontend_common/update_checker.h"
 #endif
 #include "hid_core/frontend/emulated_controller.h"
