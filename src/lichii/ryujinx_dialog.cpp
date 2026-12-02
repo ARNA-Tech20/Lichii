@@ -170,7 +170,7 @@ RyujinxDialog::RyujinxDialog(std::filesystem::path lichii_path, std::filesystem:
     std::error_code ec;
     auto* cards = new QHBoxLayout;
     cards->setSpacing(12);
-    m_keep_lichii = new SaveCard(tr("Keep Lichii\u2019s save"), SaveSummary(m_lichii),
+    m_keep_lichii = new SaveCard(tr("Keep Arnix\u2019s save"), SaveSummary(m_lichii),
                                  Spotlight::Color::Accent());
     m_keep_lichii->setEnabled(std::filesystem::is_directory(m_lichii, ec));
     auto* keep_ryujinx =

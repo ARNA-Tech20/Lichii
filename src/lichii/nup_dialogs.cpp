@@ -979,7 +979,7 @@ ArchiveConvertDialog::ArchiveConvertDialog(Format format_, bool offer_other, QWi
     formats->setSpacing(12);
     auto* nup_card = new FormatCard(
         QStringLiteral("archive"), tr("NUP"),
-        tr("Lichii archive for loose dumps. Fast to load, keeps updates."), nup, card);
+        tr("Arnix archive for loose dumps. Fast to load, keeps updates."), nup, card);
     auto* nx_card = new FormatCard(QStringLiteral("cube"), tr("NX"),
                                    tr("Compressed archive from a dump, NUP, NSP or XCI."), !nup,
                                    card);
@@ -1492,7 +1492,7 @@ ArchiveEditDialog::ArchiveEditDialog(Format format_, const std::filesystem::path
     body->addLayout(details);
 
     body->addWidget(NoteStrip(tr("Writes into the archive file. Game data stays untouched. "
-                                 "Lichii-only artwork lives in Game settings → Artwork."),
+                                 "Arnix-only artwork lives in Game settings → Artwork."),
                               card));
     AddButtons(tr("Save to file"), QStringLiteral("floppy-disk"),
                FileBadge(nup ? tr("NUP") : tr("NX"), ToQString(archive), card));

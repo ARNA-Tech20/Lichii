@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-  <string>Lichii</string>
+  <string>Arnix</string>
   </property>
   <property name="windowIcon">
    <iconset resource="lichii.qrc">
@@ -59,7 +59,7 @@
     </widget>
     <widget class="QMenu" name="menuOpen_Eden_Folders">
      <property name="title">
-      <string>Open &amp;Lichii Folders</string>
+      <string>Open &amp;Arnix Folders</string>
      </property>
      <addaction name="action_Root_Data_Folder"/>
      <addaction name="action_NAND_Folder"/>
@@ -342,12 +342,12 @@
   </action>
   <action name="action_Whats_New">
    <property name="text">
-    <string>&amp;What's New in Lichii</string>
+    <string>&amp;What's New in Arnix</string>
    </property>
   </action>
   <action name="action_About">
    <property name="text">
-    <string>&amp;About Lichii</string>
+    <string>&amp;About Arnix</string>
    </property>
   </action>
   <action name="action_Single_Window_Mode">
@@ -638,7 +638,7 @@
   </action>
   <action name="action_Eden_Dependencies">
    <property name="text">
-    <string>&amp;Lichii Dependencies</string>
+    <string>&amp;Arnix Dependencies</string>
    </property>
   </action>
   <action name="action_Data_Manager">

@@ -94,7 +94,7 @@ public:
 } // namespace
 
 DepsDialog::DepsDialog(QWidget* parent) : Spotlight::Dialog(parent) {
-    setWindowTitle(tr("Lichii Dependencies"));
+    setWindowTitle(tr("Arnix Dependencies"));
     SetCardWidth(509);
 
     auto* layout = new QVBoxLayout(this);
@@ -108,7 +108,7 @@ DepsDialog::DepsDialog(QWidget* parent) : Spotlight::Dialog(parent) {
                                      QIcon(QStringLiteral(":/icons/default/256x256/lichii.png")))
                         .pixmap(42));
     intro->addWidget(logo);
-    auto* subtitle = new QLabel(tr("The projects that make Lichii possible"), this);
+    auto* subtitle = new QLabel(tr("The projects that make Arnix possible"), this);
     subtitle->setFont(Spotlight::Font(13, 400));
     subtitle->setStyleSheet(QStringLiteral("color: rgba(255, 255, 255, 158);"));
     intro->addWidget(subtitle, 1);

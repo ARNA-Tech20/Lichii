@@ -3,18 +3,56 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+
 #include "common/fs/path_util.h"
 
 using namespace Common::FS;
 
-TEST_CASE("Lichii keeps its data apart from Eden's", "[fs]") {
+TEST_CASE("Arnix keeps its data apart from Eden's", "[fs]") {
     const auto& data = GetEdenPath(EdenPath::EdenDir);
     if (data.filename() == "user") {
         SKIP("portable user directory in use");
     }
-    CHECK(data.filename() == "lichii");
+    // "lichii" when an older build's folder could not be moved.
+    CHECK((data.filename() == "arnix" || data.filename() == "lichii"));
     CHECK(GetLegacyPath(LegacyEdenDir).filename() == "eden");
     CHECK(GetLegacyPath(LegacyEdenDir).parent_path() == data.parent_path());
+}
+
+TEST_CASE("Moving the data folder rewrites the folders stored in settings", "[fs]") {
+    namespace stdfs = std::filesystem;
+    const stdfs::path root = stdfs::temp_directory_path() / "arnix-rewrite-test";
+    stdfs::remove_all(root);
+    stdfs::create_directories(root / "config" / "custom");
+    const stdfs::path previous = root / "lichii";
+    const stdfs::path current = root / "arnix";
+    const auto write = [](const stdfs::path& file, const std::string& text) {
+        std::ofstream{file, std::ios::binary} << text;
+    };
+    const auto read = [](const stdfs::path& file) {
+        std::ifstream in{file, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>(in), {}};
+    };
+    const std::string old_root = previous.generic_string();
+    const std::string new_root = current.generic_string();
+    write(root / "config" / "qt-config.ini",
+          "nand_directory=" + old_root + "/nand\r\nother=" + old_root + "-mods/a\nbare=" + old_root +
+              "\n");
+    write(root / "config" / "custom" / "game.ini", "dump=\"" + old_root + "/dump\"\n");
+    write(root / "config" / "notes.txt", old_root + "/nand\n");
+
+    RewriteMovedFolder(root / "config", previous, current);
+
+    CHECK(read(root / "config" / "qt-config.ini") ==
+          "nand_directory=" + new_root + "/nand\r\nother=" + old_root + "-mods/a\nbare=" + new_root +
+              "\n");
+    CHECK(read(root / "config" / "custom" / "game.ini") == "dump=\"" + new_root + "/dump\"\n");
+    CHECK(read(root / "config" / "notes.txt") == old_root + "/nand\n");
+    stdfs::remove_all(root);
 }
 
 #ifndef _WIN32

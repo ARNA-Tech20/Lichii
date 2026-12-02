@@ -300,7 +300,12 @@ add_executable(lichii
     game/carousel.h game/carousel.cpp
 )
 
-set_target_properties(lichii PROPERTIES OUTPUT_NAME "lichii")
+# Arnix: the Windows program is arnix.exe. Linux keeps the name its desktop file and packages use.
+if (WIN32)
+    set_target_properties(lichii PROPERTIES OUTPUT_NAME "arnix")
+else()
+    set_target_properties(lichii PROPERTIES OUTPUT_NAME "lichii")
+endif()
 target_compile_definitions(lichii PRIVATE
     LICHII_USE_PENDING_RELEASE_NOTES=$<BOOL:${LICHII_USE_PENDING_RELEASE_NOTES}>)
 

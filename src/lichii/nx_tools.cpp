@@ -423,7 +423,7 @@ bool NxTools::Loaded() const {
         return true;
     }
     ArchiveNotice(parent_widget, tr("NX Archive"),
-                         tr("The NX tools need nxformat.dll next to the Lichii executable.\n\n%1")
+                         tr("The NX tools need nxformat.dll next to the Arnix executable.\n\n%1")
                              .arg(QString::fromStdString(error)));
     return false;
 #else

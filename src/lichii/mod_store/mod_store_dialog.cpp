@@ -2160,7 +2160,7 @@ private:
             add_row(tr("Title ID"), version->title_id);
             add_row(tr("Target game version"), version->game_version);
             add_row(tr("Target build ID"), short_build(version->build_id), version->build_id);
-            add_row(tr("Minimum Lichii"), version->min_lichii_build);
+            add_row(tr("Minimum Arnix"), version->min_lichii_build);
         }
         if (github_build) {
             add_row(github_build->main && github_build->id.size() == 16 ? tr("Main build ID prefix")
@@ -2176,7 +2176,7 @@ private:
             add_row(tr("Installed build ID"),
                     KnownBuild(identity.build_id) ? short_build(identity.build_id) : unknown,
                     KnownBuild(identity.build_id) ? identity.build_id : QString{});
-            add_row(tr("Running Lichii"),
+            add_row(tr("Running Arnix"),
                     Common::g_build_release_tag[0]
                         ? QString::fromLatin1(Common::g_build_release_tag)
                         : tr("Release number unavailable"));
@@ -2267,14 +2267,14 @@ private:
                 hint->setText(tr("This listing does not target the selected game."));
             } else if (offer->compatibility == Compatibility::Mismatch) {
                 hint->setText(
-                    tr("This release does not match the installed game or Lichii build."));
+                    tr("This release does not match the installed game or Arnix build."));
             } else if (!offer->supported) {
                 hint->setText(tr("Only ZIP files up to 64 MiB can be installed. Open GameBanana "
                                  "for this file."));
             } else if (!Identity(local_title).installed) {
                 hint->setText(tr("Add this game to your library to install its mods."));
             } else if (!CanInstall(*offer)) {
-                hint->setText(tr("The installed game or Lichii build could not be verified."));
+                hint->setText(tr("The installed game or Arnix build could not be verified."));
             } else if (current || reinstall) {
                 hint->setText(enabled ? tr("Installed and enabled") : tr("Installed and disabled"));
             } else {
@@ -2378,7 +2378,7 @@ private:
         };
         if ((external || patch) && !unverified && chosen.compatibility == Compatibility::Unknown &&
             !Confirm(QMessageBox::Warning, tr("Compatibility unverified"),
-                     tr("Lichii could not confirm that this file works with your game version. "
+                     tr("Arnix could not confirm that this file works with your game version. "
                         "It will check the download's SHA-256 before installing. Continue?"),
                      QStringLiteral("primary"))) {
             return;
@@ -2557,7 +2557,7 @@ private:
         }
         Status(preference_reset
                    ? tr("Mod uninstalled.")
-                   : tr("Mod uninstalled, but Lichii could not clear its saved disabled state."));
+                   : tr("Mod uninstalled, but Arnix could not clear its saved disabled state."));
     }
 
     DialogContext context;

@@ -114,7 +114,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
     const auto lichii_build_version = override_build.empty() ? lichii_build : override_build;
 
     setObjectName(QStringLiteral("AboutDialog"));
-    setWindowTitle(tr("About Lichii"));
+    setWindowTitle(tr("About Arnix"));
     setFixedWidth(540);
 
     auto* layout = new QVBoxLayout(this);
@@ -147,9 +147,9 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
 
     auto* about = AboutLabel(this, QStringLiteral("labelAbout"), Spotlight::Font(13, 400),
                              Spotlight::Color::TextSecondary());
-    about->setText(tr("Arnix is a personal fork of Lichii by zortos293, an experimental open-source "
+    about->setText(tr("Arnix is a personal fork of Arnix by zortos293, an experimental open-source "
                       "emulator based on Eglantine, Eden, yuzu and Sudachi. Arnix is not "
-                      "affiliated with Nintendo or the Lichii project.\n\nThis software should not be used to play "
+                      "affiliated with Nintendo or the Arnix project.\n\nThis software should not be used to play "
                       "games you have not legally obtained."));
     layout->addWidget(about);
 
@@ -179,7 +179,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
 
     auto* liability = AboutLabel(this, QStringLiteral("labelLiability"), Spotlight::Font(13, 400),
                                  Spotlight::Color::TextSecondary());
-    liability->setText(tr("\"Nintendo Switch\" is a trademark of Nintendo. Lichii is not "
+    liability->setText(tr("\"Nintendo Switch\" is a trademark of Nintendo. Arnix is not "
                           "affiliated with Nintendo in any way."));
     layout->addWidget(liability);
 

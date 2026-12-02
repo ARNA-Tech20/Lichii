@@ -43,7 +43,7 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(14);
     auto* const intro = new QLabel(
-        tr("Describe what went wrong and what you expected. Lichii saves the log, settings, a "
+        tr("Describe what went wrong and what you expected. Arnix saves the log, settings, a "
            "screenshot and the next frame with its shaders to a local ZIP."));
     intro->setWordWrap(true);
     intro->setFont(Spotlight::Font(13, 400));
@@ -58,7 +58,7 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
     layout->addWidget(description);
 
     auto* const privacy = new Spotlight::Notice;
-    privacy->setText(tr("Send the report privately to the Lichii maintainers. It includes a "
+    privacy->setText(tr("Send the report privately to the Arnix maintainers. It includes a "
                         "frame's game textures and shaders. User names in paths and online service "
                         "settings are left out."));
     layout->addWidget(privacy);

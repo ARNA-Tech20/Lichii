@@ -7,8 +7,12 @@
 #include <atomic>
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 #include "common/container/unordered_map.h"
 
 #include "common/assert.h"
@@ -112,6 +116,33 @@ public:
     /// over the global configuration directory (in other words, portable directories
     /// take priority over the global ones, always)
     /// On Android, the behaviour is to look for the current directory only.
+    /// Arnix: the data folder was renamed from "lichii". On the first start after the rename the
+    /// old folder is moved to the new name, so saves, settings and caches carry over. When the move
+    /// fails (the folder is open in another program), the old folder keeps being used.
+    fs::path AdoptPreviousDir(const fs::path& base) {
+        const fs::path current = base / EDEN_DIR;
+        const fs::path previous = base / LICHII_PREVIOUS_DIR;
+        std::error_code ec;
+        if (fs::exists(current, ec) || !fs::is_directory(previous, ec)) {
+            return current;
+        }
+        fs::rename(previous, current, ec);
+        if (ec) {
+            return previous;
+        }
+        moved_dirs.emplace_back(previous, current);
+        return current;
+    }
+
+    void RewriteMovedPaths(const fs::path& config_dir) {
+        for (const auto& [previous, current] : moved_dirs) {
+            RewriteMovedFolder(config_dir, previous, current);
+        }
+        moved_dirs.clear();
+    }
+
+    std::vector<std::pair<fs::path, fs::path>> moved_dirs;
+
     void Reinitialize(fs::path eden_path = {}) {
         fs::path eden_path_cache;
         fs::path eden_path_config;
@@ -120,7 +151,7 @@ public:
         eden_path = GetExeDirectory() / PORTABLE_DIR;
         portable = IsDir(eden_path);
         if (!Exists(eden_path) || !IsDir(eden_path)) {
-            eden_path = GetAppDataRoamingDirectory() / EDEN_DIR;
+            eden_path = AdoptPreviousDir(GetAppDataRoamingDirectory());
         }
         eden_path_cache = eden_path / CACHE_DIR;
         eden_path_config = eden_path / CONFIG_DIR;
@@ -142,9 +173,9 @@ public:
         eden_path = GetCurrentDir() / PORTABLE_DIR;
         portable = IsDir(eden_path);
         if (!Exists(eden_path) || !IsDir(eden_path)) {
-            eden_path = GetDataDirectory("XDG_DATA_HOME") / EDEN_DIR;
-            eden_path_cache = GetDataDirectory("XDG_CACHE_HOME") / EDEN_DIR;
-            eden_path_config = GetDataDirectory("XDG_CONFIG_HOME") / EDEN_DIR;
+            eden_path = AdoptPreviousDir(GetDataDirectory("XDG_DATA_HOME"));
+            eden_path_cache = AdoptPreviousDir(GetDataDirectory("XDG_CACHE_HOME"));
+            eden_path_config = AdoptPreviousDir(GetDataDirectory("XDG_CONFIG_HOME"));
         } else {
             eden_path_cache = eden_path / CACHE_DIR;
             eden_path_config = eden_path / CONFIG_DIR;
@@ -159,6 +190,8 @@ public:
         LEGACY_PATH(LegacyEden, EDEN_LEGACY)
 #undef LEGACY_PATH
 #endif
+        RewriteMovedPaths(eden_path_config);
+
         // data
         GenerateEdenPath(EdenPath::EdenDir, eden_path);
         GenerateEdenPath(EdenPath::AmiiboDir, eden_path / AMIIBO_DIR);
@@ -303,6 +336,44 @@ bool IsPortableMode() {
 
 const fs::path& GetEdenPath(EdenPath eden_path) {
     return PathManagerImpl::GetInstance().GetEdenPathImpl(eden_path);
+}
+
+void RewriteMovedFolder(const fs::path& config_dir, const fs::path& previous,
+                        const fs::path& current) {
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(config_dir, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec) || it->path().extension() != ".ini") {
+            continue;
+        }
+        std::string text;
+        {
+            std::ifstream in(it->path(), std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        bool changed = false;
+        for (const bool generic : {true, false}) {
+            const std::string from = generic ? previous.generic_string() : previous.string();
+            const std::string to = generic ? current.generic_string() : current.string();
+            for (size_t at = text.find(from); at != std::string::npos;
+                 at = text.find(from, at + 1)) {
+                const size_t end = at + from.size();
+                // Whole folder names only: ".../lichii" followed by a separator or the end of the
+                // value, never ".../lichii-something".
+                if (end < text.size() && text[end] != '/' && text[end] != '\\' &&
+                    text[end] != '\r' && text[end] != '\n' && text[end] != '"') {
+                    continue;
+                }
+                text.replace(at, from.size(), to);
+                at += to.size() - 1;
+                changed = true;
+            }
+        }
+        if (changed) {
+            std::ofstream out(it->path(), std::ios::binary | std::ios::trunc);
+            out << text;
+        }
+    }
 }
 
 const std::filesystem::path& GetLegacyPath(EmuPath legacy_path) {

@@ -245,6 +245,13 @@ void SetAppDirectory(const std::string& app_directory);
  *
  * @returns The filesystem path associated with the LegacyPath enum.
  */
+/**
+ * Arnix: points the absolute folders stored in the .ini files under config_dir (NAND, SD card,
+ * screenshots...) that lie in previous at the same place in current.
+ */
+void RewriteMovedFolder(const std::filesystem::path& config_dir,
+                        const std::filesystem::path& previous, const std::filesystem::path& current);
+
 [[nodiscard]] const std::filesystem::path& GetLegacyPath(EmuPath legacy_path);
 
 /**

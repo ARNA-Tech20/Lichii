@@ -374,9 +374,9 @@ void ClearDataDir(FrontendCommon::DataManager::DataDir dir, const std::string& u
     }
     const QString text =
         dir == DataDir::Saves
-            ? tr("The selected profile's saves are deleted. This cannot be undone, and Lichii "
+            ? tr("The selected profile's saves are deleted. This cannot be undone, and Arnix "
                  "asks once more.")
-            : tr("These files are deleted. This cannot be undone, and Lichii asks once more.");
+            : tr("These files are deleted. This cannot be undone, and Arnix asks once more.");
     if (!ShowChoice(Icon::Critical, title, text, clear, tr("Cancel"), ChoiceKind::Danger)) {
         return;
     }

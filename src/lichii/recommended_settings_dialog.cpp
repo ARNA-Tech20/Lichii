@@ -261,7 +261,7 @@ void RecommendedSettingsDialog::ShowApplied(
     Spotlight::Dialog dialog(parent);
     dialog.setWindowTitle(tr("Recommended settings"));
     ShowChanges(dialog, u"check-circle", Spotlight::Color::Success(),
-                tr("Lichii now uses the recommended settings, in every game."), changes,
+                tr("Arnix now uses the recommended settings, in every game."), changes,
                 tr("To go back, use Help \u203a Restore My Previous Settings."),
                 new QDialogButtonBox(QDialogButtonBox::Ok));
 }
@@ -277,7 +277,7 @@ void RecommendedSettingsDialog::ShowRestored(
     Spotlight::Dialog dialog(parent);
     dialog.setWindowTitle(tr("Previous settings"));
     ShowChanges(dialog, u"arrow-counter-clockwise", Spotlight::Color::Info(),
-                tr("Lichii uses your previous settings again."), changes,
+                tr("Arnix uses your previous settings again."), changes,
                 tr("To use the recommended settings again, use Help \u203a Apply Recommended "
                    "Settings."),
                 new QDialogButtonBox(QDialogButtonBox::Ok));

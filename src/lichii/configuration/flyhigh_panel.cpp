@@ -183,7 +183,7 @@ void FlyHighPanel::Refresh() {
     if (!library) {
         status->SetMessage(Tr("FlyHigh runtime unavailable. Model download is unavailable."),
                            Tone::Warning,
-                           Tr("FlyHigh's library must be beside Lichii. The release archives "
+                           Tr("FlyHigh's library must be beside Arnix. The release archives "
                               "include it.\n%1")
                                .arg(folder));
     } else if (!model) {
@@ -232,7 +232,7 @@ bool DownloadFlyHighModel(QWidget* parent) {
 
     if (!GraphicsPanel::ConfirmDownload(
             parent, Tr("Download the FlyHigh Model"),
-            Tr("If you accept, Lichii will download the FlyHigh model (graph.json, flyhighfg.json "
+            Tr("If you accept, Arnix will download the FlyHigh model (graph.json, flyhighfg.json "
                "and flyhighfg.bin) from GitHub into %1.\n\n"
                "The weights are available for noncommercial use with attribution under CC BY-NC "
                "4.0. Commercial use needs a separate licence from the FlyHigh maintainers. "

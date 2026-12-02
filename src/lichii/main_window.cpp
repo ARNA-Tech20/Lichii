@@ -499,7 +499,7 @@ bool WriteNextendoProfile(Service::Account::ProfileManager& manager, const Commo
     QImage image;
     if (!image.loadFromData(reinterpret_cast<const uchar*>(pull.avatar->data()),
                             static_cast<int>(pull.avatar->size()))) {
-        LOG_WARNING(Frontend, "nextendo.network sent a profile picture Lichii can't read");
+        LOG_WARNING(Frontend, "nextendo.network sent a profile picture Arnix can't read");
         return true;
     }
     constexpr int size = 256;
@@ -608,14 +608,14 @@ MainWindow::MainWindow(bool has_broken_vulkan)
                 case Common::Nextendo::SignOutReason::None:
                     return;
                 case Common::Nextendo::SignOutReason::SessionExpired:
-                    why = tr("Your Nextendo session expired, so Lichii signed you out.");
+                    why = tr("Your Nextendo session expired, so Arnix signed you out.");
                     break;
                 case Common::Nextendo::SignOutReason::SessionRevoked:
-                    why = tr("Your session was ended on nextendo.network, so Lichii signed you "
+                    why = tr("Your session was ended on nextendo.network, so Arnix signed you "
                              "out.");
                     break;
                 case Common::Nextendo::SignOutReason::MissingScope:
-                    why = tr("Your Nextendo sign-in didn't allow online play, so Lichii signed "
+                    why = tr("Your Nextendo sign-in didn't allow online play, so Arnix signed "
                              "you out.");
                     break;
                 }
@@ -824,7 +824,7 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     if (!orphans.empty()) {
         const auto answer = QMessageBox::question(
             this, tr("Nextendo Sign-ins"),
-            tr("Lichii found Nextendo sign-ins for %n profile(s) this NAND doesn't have. Profiles "
+            tr("Arnix found Nextendo sign-ins for %n profile(s) this NAND doesn't have. Profiles "
                "deleted in an older build left theirs behind.\n\nRemove and sign out those "
                "sign-ins? Keep them if the profiles are in another NAND folder.",
                "", static_cast<int>(orphans.size())));
@@ -2660,7 +2660,7 @@ bool MainWindow::LoadROM(const QString& filename, Service::AM::FrontendAppletPar
         case Core::SystemResultStatus::ErrorMemoryAllocation:
             QMessageBox::critical(
                 this, tr("Not enough memory to start the game"),
-                tr("Lichii could not allocate the game's memory. Close other applications and "
+                tr("Arnix could not allocate the game's memory. Close other applications and "
                    "check that your system has enough available memory and paging-file space, "
                    "then try again."));
             break;
@@ -2834,7 +2834,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     if (close_pending) {
         return;
     }
-    LOG_INFO(Frontend, "Lichii starting...");
+    LOG_INFO(Frontend, "Arnix starting...");
     report_session.reset();
     game_list->SetReportableProgramId(0);
 
@@ -3014,7 +3014,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         }
         session.mods = CompatibilityReporting::SummarizeEnabledAddons(mods);
         session.updates = CompatibilityReporting::SummarizeEnabledAddons(updates);
-        session.build = QStringLiteral("Lichii %1 (%2)")
+        session.build = QStringLiteral("Arnix %1 (%2)")
                             .arg(QString::fromUtf8(Common::g_build_version),
                                  QString::fromUtf8(Common::g_scm_rev).left(12));
 #ifdef ARCHITECTURE_x86_64
@@ -6155,7 +6155,7 @@ void MainWindow::OnUpdateChannel() {
     const bool test = config->ArnixValue("update_channel") == "test";
     QMessageBox box(QMessageBox::Question, tr("Update Channel"),
                     tr("Current channel: %1\n\nStable: only builds that were tested on a real PC "
-                       "before release.\nTest: every new build, including weekly Lichii updates "
+                       "before release.\nTest: every new build, including weekly Arnix updates "
                        "that are not tested yet.")
                         .arg(test ? tr("Test") : tr("Stable")),
                     QMessageBox::NoButton, this);
@@ -7595,7 +7595,7 @@ void MainWindow::OnEmulatorUpdateAvailable() {
     }
     if (result.failure == UpdateChecker::Failure::RateLimited) {
         statusBar()->showMessage(
-            tr("Could not check for updates: GitHub rate limit reached. Lichii will try again at "
+            tr("Could not check for updates: GitHub rate limit reached. Arnix will try again at "
                "the next start."),
             15000);
         return;
@@ -8065,7 +8065,7 @@ void MainWindow::UpdateFrameGenButton() {
         break;
     case VideoCore::FrameGenState::UnsupportedGpu:
         unavailable = tr("This GPU lacks Vulkan features LSFG needs (Vulkan memory model and null "
-                         "descriptors). Lichii Optical Flow Frame Generation may still work.");
+                         "descriptors). Arnix Optical Flow Frame Generation may still work.");
         break;
     case VideoCore::FrameGenState::UnsupportedSurface:
         unavailable = tr("This GPU can't write to the window's swapchain format from a shader, so "
@@ -8091,10 +8091,10 @@ void MainWindow::UpdateFrameGenButton() {
 
     const QString fallback =
         dlssg_fallback ? tr(" NVIDIA DLSS Frame Generation can't run for this game or setup, so "
-                            "Lichii Optical Flow Frame Generation runs instead; the log says why.")
+                            "Arnix Optical Flow Frame Generation runs instead; the log says why.")
         : flyhigh_fallback
             ? tr(" FlyHigh can't run yet (its model is not downloaded, or the log says why), so "
-                 "Lichii Optical Flow runs instead. Use the gear next to FlyHigh to open its "
+                 "Arnix Optical Flow runs instead. Use the gear next to FlyHigh to open its "
                  "settings.")
             : QString();
     if (frame_gen_generating) {
@@ -8242,7 +8242,7 @@ void MainWindow::OnCheckGraphicsBackend() {
         GraphicsBackend::SetForceX11(true);
         Spotlight::StartupPrompt::Notify(this, Spotlight::StartupPrompt::Tone::Info,
                                          tr("Restart Required"),
-                                         tr("Restart Lichii to apply the X11 backend."));
+                                         tr("Restart Arnix to apply the X11 backend."));
     }
 }
 #endif
@@ -8304,7 +8304,7 @@ bool MainWindow::ConfirmClose() {
         UISettings::values.confirm_before_stopping.GetValue() == ConfirmStop::Ask_Based_On_Game)
         return true;
 
-    return ConfirmCard(this, tr("Close Lichii?"),
+    return ConfirmCard(this, tr("Close Arnix?"),
                        tr("The game is still running. Any unsaved progress will be lost."),
                        tr("Close"), QStringLiteral("x"));
 }
@@ -8426,7 +8426,7 @@ bool MainWindow::ConfirmForceLockedExit() {
         return true;
 
     return ConfirmCard(this, tr("Exit anyway?"),
-                       tr("The running game asked Lichii not to exit. Any unsaved progress will "
+                       tr("The running game asked Arnix not to exit. Any unsaved progress will "
                           "be lost."),
                        tr("Exit anyway"), QStringLiteral("stop-fill"));
 }

@@ -1,10 +1,11 @@
 ; Arnix Windows installer (Inno Setup 6). Built by release-binaries.yml from the release bin folder.
 ; Installs per user (no admin), so the built-in updater can replace files in place. Saves, keys,
-; settings and shader caches live in %APPDATA%\lichii and are never touched, so they survive
+; settings and shader caches live in %APPDATA%\arnix (moved there from %APPDATA%\lichii on first start)
+; and are never touched, so they survive
 ; updates and uninstalling.
 
 #ifndef SourceDir
-  #error Pass /DSourceDir=<folder with lichii.exe>
+  #error Pass /DSourceDir=<folder with arnix.exe>
 #endif
 #ifndef RepoDir
   #error Pass /DRepoDir=<repository root>
@@ -31,7 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=arnix-setup-windows-x86_64
 SetupIconFile={#RepoDir}\dist\lichii.ico
-UninstallDisplayIcon={app}\lichii.exe
+UninstallDisplayIcon={app}\arnix.exe
 LicenseFile={#RepoDir}\LICENSE.txt
 Compression=lzma2/max
 SolidCompression=yes
@@ -47,16 +48,21 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; Programs from builds before the rename to arnix.exe.
+Type: files; Name: "{app}\lichii.exe"
+Type: files; Name: "{app}\lichii-updater.exe"
+
 [Icons]
-Name: "{autoprograms}\Arnix"; Filename: "{app}\lichii.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Arnix"; Filename: "{app}\lichii.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Arnix"; Filename: "{app}\arnix.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Arnix"; Filename: "{app}\arnix.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 ; The Visual C++ runtime needs admin rights: Windows asks only when it is missing.
 Filename: "{app}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; \
   StatusMsg: "Installing the Microsoft Visual C++ runtime..."; Flags: shellexec waituntilterminated skipifdoesntexist; \
   Check: NeedsVCRuntime; Verb: runas
-Filename: "{app}\lichii.exe"; Description: "{cm:LaunchProgram,Arnix}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\arnix.exe"; Description: "{cm:LaunchProgram,Arnix}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function NeedsVCRuntime: Boolean;

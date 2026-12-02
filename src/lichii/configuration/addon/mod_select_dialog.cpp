@@ -75,7 +75,7 @@ ModSelectDialog::ModSelectDialog(const QStringList& mods_, QWidget* parent)
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("Select mods to import"));
     SetIcon(u"puzzle-piece", Color::Accent());
-    SetSubtitle(tr("Lichii found more than one mod in this file or folder."));
+    SetSubtitle(tr("Arnix found more than one mod in this file or folder."));
 
     auto* panel = new Panel;
     panel->setFixedWidth(ContentWidth);

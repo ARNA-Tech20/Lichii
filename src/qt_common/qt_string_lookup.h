@@ -106,13 +106,13 @@ static const constexpr frozen::map<StringKey, frozen::string, 28> strings = {
     // migrator
     // 17-22
     {MigrationPromptPrefix,
-     QT_TR_NOOP("Lichii has detected user data for the following emulators:")},
+     QT_TR_NOOP("Arnix has detected user data for the following emulators:")},
     {MigrationPrompt,
-     QT_TR_NOOP("Would you like to migrate your data for use in Lichii?\n"
+     QT_TR_NOOP("Would you like to migrate your data for use in Arnix?\n"
                 "Select the corresponding button to migrate data from that emulator.\n"
                 "This may take a while.")},
     {MigrationTooltipClearShader, QT_TR_NOOP("Clearing shader cache is recommended when migrating "
-                                             "from another emulator.\nEarlier Lichii builds kept "
+                                             "from another emulator.\nEarlier Arnix builds kept "
                                              "their own cache in Eden's directory.")},
     {MigrationTooltipKeepOld,
      QT_TR_NOOP("Keeps the old data directory. This is recommended if you aren't\n"
@@ -122,7 +122,7 @@ static const constexpr frozen::map<StringKey, frozen::string, 28> strings = {
                                           "free space for a full copy. Keep the backup until "
                                           "you have checked your saves.")},
     {MigrationTooltipLinkOld,
-     QT_TR_NOOP("Creates a filesystem link between the old directory and Lichii directory.\n"
+     QT_TR_NOOP("Creates a filesystem link between the old directory and Arnix directory.\n"
                 "This is recommended if you want to share data between emulators.")},
 
     // why am I writing these comments again

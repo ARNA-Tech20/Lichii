@@ -219,7 +219,7 @@ int main(int argc, char* argv[]) {
         return app.exec();
     } catch (const std::exception& exception) {
         Spotlight::StartupPrompt::Notify(nullptr, Spotlight::StartupPrompt::Tone::Error,
-                                         QObject::tr("Lichii startup stopped"),
+                                         QObject::tr("Arnix startup stopped"),
                                          QString::fromUtf8(exception.what()));
         return EXIT_FAILURE;
     }

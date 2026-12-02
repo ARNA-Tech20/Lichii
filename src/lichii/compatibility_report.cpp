@@ -366,7 +366,7 @@ Dialog::Dialog(const Session& session, QNetworkAccessManager* network_, QWidget*
                      "performance measurements."),
                   this),
         0, 0, 1, 2);
-    line(setup, QStringLiteral("build"), tr("Lichii build"), 1, 0, 1, Known(session.build));
+    line(setup, QStringLiteral("build"), tr("Arnix build"), 1, 0, 1, Known(session.build));
     line(setup, QStringLiteral("gameVersion"), tr("Game version"), 1, 1, 1,
          Known(session.game_version));
     line(setup, QStringLiteral("cpu"), tr("CPU"), 2, 0, 1, Known(session.cpu));

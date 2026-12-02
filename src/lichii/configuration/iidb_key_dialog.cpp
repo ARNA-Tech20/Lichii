@@ -262,7 +262,7 @@ private:
             storage_status->setText(tr("No key set. You can use a key for this session only."));
             break;
         case Storage::SessionOnly:
-            storage_status->setText(tr("The key is available only until Lichii closes."));
+            storage_status->setText(tr("The key is available only until Arnix closes."));
             break;
         case Storage::Saved:
             storage_status->setText(tr("The key is saved in Windows Credential Manager."));
@@ -273,12 +273,12 @@ private:
             break;
         case Storage::SaveFailed:
             storage_status->setText(
-                tr("Lichii couldn't save this key in Windows Credential Manager. "
+                tr("Arnix couldn't save this key in Windows Credential Manager. "
                    "It is available for this session only. Any saved key is unchanged."));
             break;
         case Storage::DeleteFailed:
             storage_status->setText(
-                tr("Lichii couldn't remove a saved key. Remove “Lichii/iiDB API Key” "
+                tr("Arnix couldn't remove a saved key. Remove “Lichii/iiDB API Key” "
                    "in Windows Credential Manager. Any key entered here is session-only."));
             break;
         }

@@ -69,7 +69,7 @@ std::string LoadApi() {
     get(loaded.source_free, "nxformat_source_free");
     if (!found || loaded.abi_version() != NXFORMAT_ABI_VERSION) {
         FreeLibrary(module);
-        return "nxformat.dll is not the version this build of Lichii expects (1.0.3).";
+        return "nxformat.dll is not the version this build of Arnix expects (1.0.3).";
     }
     api = loaded;
     return {};

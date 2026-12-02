@@ -267,7 +267,7 @@ ArtworkDialog::ArtworkDialog(QWidget* parent, const QString& game_title, const Q
     thumbnail_status->setObjectName(u"iidbThumbnailStatus"_s);
     thumbnail_status->SetTone(Spotlight::Notice::Tone::Warning);
     thumbnail_status->setText(
-        tr("Some thumbnails could not load because iiDB asked Lichii to wait."));
+        tr("Some thumbnails could not load because iiDB asked Arnix to wait."));
     auto thumbnail_notice_policy = thumbnail_status->sizePolicy();
     thumbnail_notice_policy.setRetainSizeWhenHidden(true);
     thumbnail_status->setSizePolicy(thumbnail_notice_policy);
@@ -299,7 +299,7 @@ ArtworkDialog::ArtworkDialog(QWidget* parent, const QString& game_title, const Q
     icon_preview = new QLabel(preview);
     source_preview->setObjectName(u"iidbSourcePreview"_s);
     icon_preview->setObjectName(u"iidbIconPreview"_s);
-    const std::array captions{tr("Original artwork"), tr("Icon in Lichii")};
+    const std::array captions{tr("Original artwork"), tr("Icon in Arnix")};
     const std::array images{source_preview, icon_preview};
     for (size_t i = 0; i < images.size(); ++i) {
         auto* column = new QVBoxLayout;
@@ -325,7 +325,7 @@ ArtworkDialog::ArtworkDialog(QWidget* parent, const QString& game_title, const Q
     original_size->hide();
     preview_layout->addWidget(original_size);
     preview_layout->addWidget(
-        Body(tr("Lichii crops and scales the original to a 256 × 256 icon."), preview));
+        Body(tr("Arnix crops and scales the original to a 256 × 256 icon."), preview));
     content->addWidget(preview, 0, Qt::AlignTop);
     layout->addLayout(content, 1);
 

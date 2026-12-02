@@ -61,7 +61,7 @@ QGraphicsView#image { background: transparent; border: none; }</string></propert
          <property name="bottomMargin"><number>0</number></property>
          <item>
           <widget class="QLineEdit" name="username">
-           <property name="text"><string>Lichii</string></property>
+           <property name="text"><string>Arnix</string></property>
           </widget>
          </item>
          <item>

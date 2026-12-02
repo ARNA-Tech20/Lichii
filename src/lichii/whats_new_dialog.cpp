@@ -197,7 +197,7 @@ WhatsNewDialog::WhatsNewDialog(quint32 build, QDate build_date, bool include_pen
                                QWidget* parent)
     : Spotlight::Dialog(parent), releases(LoadReleases(build, build_date, include_pending)) {
     setObjectName(QStringLiteral("WhatsNewDialog"));
-    setWindowTitle(tr("What's new in Lichii"));
+    setWindowTitle(tr("What's new in Arnix"));
     SetIcon(u"newspaper", Spotlight::Color::Accent());
     const QIcon icon(QString::fromLatin1(app_icon));
     setWindowIcon(icon);
