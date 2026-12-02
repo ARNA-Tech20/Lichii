@@ -53,7 +53,7 @@ float4 PS_ArnixCAS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 }
 
 technique ArnixCAS <
-    ui_label = "Arnix Sharpen (CAS)";
+    ui_label = "Arnix Sharpen - CAS";
     ui_tooltip = "Contrast adaptive sharpening: crisp outlines without halos. Best for cartoon-style games and low internal resolutions.";
 >
 {
