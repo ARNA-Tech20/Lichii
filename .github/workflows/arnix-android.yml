@@ -8,7 +8,10 @@ on:
   push:
     branches: [arnix]
     paths:
-      - "src/android/**"
+      - "src/**"
+      - "!src/tests/**"
+      - "CMakeLists.txt"
+      - "CMakeModules/**"
       - ".github/workflows/arnix-android.yml"
 
 permissions:
