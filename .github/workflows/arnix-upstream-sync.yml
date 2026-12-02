@@ -1,6 +1,11 @@
 # Arnix: brings Lichii's new commits into Arnix once a week. A clean merge is pushed to a branch,
 # tested by build-check and opened as a pull request against arnix; nothing reaches arnix until
 # the owner merges it. A merge with conflicts opens an issue listing the files instead.
+#
+# GitHub never lets the workflow's own token push changes to .github/workflows, and Lichii edits
+# its workflows often. Add a fine-grained personal access token for this repository (Contents,
+# Pull requests and Workflows: read and write) as the secret ARNIX_SYNC_TOKEN; without it, a
+# merge that touches workflows opens an issue instead.
 name: arnix-upstream-sync
 
 on:
@@ -25,13 +30,14 @@ jobs:
       UPSTREAM: https://github.com/zortos293/Lichii.git
       UPSTREAM_BRANCH: nx2
       BASE: arnix
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.ARNIX_SYNC_TOKEN || github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.BASE }}
           fetch-depth: 0
           lfs: false
+          token: ${{ secrets.ARNIX_SYNC_TOKEN || github.token }}
 
       - name: Merge upstream
         id: merge
@@ -54,8 +60,15 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
           git checkout -b "$branch"
           if git merge --no-ff --no-edit -m "Merge Lichii ${upstream::7} ($count commits)" "$upstream"; then
-            git push origin "$branch"
-            echo "result=merged" >> "$GITHUB_OUTPUT"
+            if git push origin "$branch" 2> "$RUNNER_TEMP/push.log"; then
+              echo "result=merged" >> "$GITHUB_OUTPUT"
+            elif grep -q "without \`workflows\` permission" "$RUNNER_TEMP/push.log"; then
+              cat "$RUNNER_TEMP/push.log"
+              echo "result=needs-token" >> "$GITHUB_OUTPUT"
+            else
+              cat "$RUNNER_TEMP/push.log"
+              exit 1
+            fi
           else
             git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
             git merge --abort
@@ -79,6 +92,23 @@ jobs:
           **release-binaries** (publish on) to ship it.
 
           Upstream commits: https://github.com/zortos293/Lichii/commits/${{ env.UPSTREAM_BRANCH }}"
+
+      - name: Ask for the sync token
+        if: steps.merge.outputs.result == 'needs-token'
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="Upstream sync needs the ARNIX_SYNC_TOKEN secret"
+          if gh issue list --state open --search "$title in:title" --json number --jq '.[0].number' | grep -q .; then
+            exit 0
+          fi
+          gh issue create --title "$title" --body "Lichii ${{ steps.merge.outputs.upstream }} (${{ steps.merge.outputs.count }} new commits) merges into Arnix without conflicts, but it changes files in \`.github/workflows\`, and GitHub does not let a workflow's own token push those.
+
+          To let the weekly sync push them:
+          1. GitHub > Settings > Developer settings > Fine-grained tokens > Generate new token.
+          2. Repository access: only \`ARNA-Tech20/Lichii\`. Permissions: Contents, Pull requests and Workflows set to Read and write.
+          3. In this repository: Settings > Secrets and variables > Actions > New repository secret, name \`ARNIX_SYNC_TOKEN\`, paste the token.
+          4. Run **arnix-upstream-sync** again from the Actions tab, then close this issue."
 
       - name: Report conflicts
         if: steps.merge.outputs.result == 'conflict'
