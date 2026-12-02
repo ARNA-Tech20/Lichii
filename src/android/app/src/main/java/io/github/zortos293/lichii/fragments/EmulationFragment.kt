@@ -64,6 +64,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.zortos293.lichii.utils.ArnixSaveSync
 import io.github.zortos293.lichii.HomeNavigationDirections
 import io.github.zortos293.lichii.NativeLibrary
 import io.github.zortos293.lichii.R
@@ -359,7 +360,11 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             Log.warning("[EmulationFragment] Failed to load Freedreno config: ${e.message}")
         }
 
-        emulationState = EmulationState(game!!.path) {
+        emulationState = EmulationState(
+            game!!.path,
+            game!!.programId,
+            { activity }
+        ) {
             return@EmulationState driverViewModel.isInteractionAllowed.value &&
                 !isStoppingForRomSwap
         }
@@ -2273,6 +2278,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     private class EmulationState(
         private val gamePath: String,
+        private val programId: String,
+        private val activityProvider: () -> android.app.Activity?,
         private val emulationCanStart: () -> Boolean
     ) {
         private var state: State
@@ -2432,7 +2439,11 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                     NativeLibrary.surfaceChanged(currentSurface)
                     emulationThread = Thread({
                         Log.debug("[EmulationFragment] Starting emulation thread.")
+                        // Arnix: take the newer save from Google Drive before booting and send
+                        // this phone's save back once the game has stopped.
+                        ArnixSaveSync.beforeGame(activityProvider(), programId)
                         NativeLibrary.run(gamePath, programIndex, true)
+                        ArnixSaveSync.afterGame(activityProvider(), programId)
                     }, "NativeEmulation")
                     emulationThread.start()
                     state = State.RUNNING

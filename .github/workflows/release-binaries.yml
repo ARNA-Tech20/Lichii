@@ -948,10 +948,21 @@ jobs:
   # Publishes every binary as a GitHub pre-release once every platform built: on pushes to
   # nx2-experimental, and on manual runs unless "Publish the binaries as a GitHub release" is
   # unticked.
+  # Arnix: the Android APK (mainline flavor, arm64).
+  android:
+    name: Android binary
+    needs: prepare-release
+    if: needs.prepare-release.outputs.build == 'true'
+    uses: ./.github/workflows/arnix-android.yml
+    secrets: inherit
+
   release:
     name: Publish release
-    needs: build
-    if: github.event_name == 'push' || inputs.publish_release
+    needs: [build, android]
+    # A failed Android build leaves the APK out instead of holding back the PC release.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'push' || inputs.publish_release)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -975,6 +986,10 @@ jobs:
             if compgen -G "$artifact*.AppImage" > /dev/null; then
               # Linux: ship the AppImage and the tar.gz as they are.
               for file in "$artifact"*.AppImage "$artifact"*.tar.gz; do
+                cp "$file" "dist/$(strip_sha "$(basename "$file")")"
+              done
+            elif compgen -G "${artifact}*.apk" > /dev/null; then
+              for file in "$artifact"*.apk; do
                 cp "$file" "dist/$(strip_sha "$(basename "$file")")"
               done
             elif compgen -G "${artifact}arnix-setup-*.exe" > /dev/null; then
@@ -1053,6 +1068,10 @@ jobs:
             row "Installer" "$(link "Arnix setup" arnix-setup-windows-x86_64.exe)" "" "Recommended: installs the PGO build with Start menu and desktop shortcuts"
             row "amd64 / x86_64" "$(link zip lichii-windows-x86_64.zip)" "$(link "PGO zip" lichii-windows-x86_64-pgo.zip)" "Both built with clang-cl and ThinLTO; the PGO zip adds a profile trained on Ocarina of Time"
           } | table)
+
+          ## Android
+
+          $(row "arm64" "$(link APK arnix-android-arm64.apk)" "" "Android 13 or newer, 64-bit. Installs as its own app (Arnix) next to Eden or Lichii" | table)
 
           ## macOS
 

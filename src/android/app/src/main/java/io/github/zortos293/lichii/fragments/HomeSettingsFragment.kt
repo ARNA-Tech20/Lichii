@@ -3,6 +3,9 @@
 
 package io.github.zortos293.lichii.fragments
 
+import io.github.zortos293.lichii.utils.ArnixSaveSync
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -61,6 +64,14 @@ class HomeSettingsFragment : Fragment() {
         reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
     }
 
+    private val pickSyncFolder =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                ArnixSaveSync.setTreeUri(requireContext(), uri)
+                Toast.makeText(requireContext(), R.string.arnix_sync_on, Toast.LENGTH_LONG).show()
+            }
+        }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -80,6 +91,37 @@ class HomeSettingsFragment : Fragment() {
         binding.toolbarHomeSettings.title = getString(R.string.preferences_settings)
 
         val optionsList: MutableList<HomeSetting> = mutableListOf<HomeSetting>().apply {
+            add(
+                HomeSetting(
+                    R.string.arnix_sync_title,
+                    R.string.arnix_sync_description,
+                    R.drawable.ic_save,
+                    {
+                        val current = ArnixSaveSync.treeUri(requireContext())
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.arnix_sync_title)
+                            .setMessage(
+                                if (current == null) {
+                                    getString(R.string.arnix_sync_help)
+                                } else {
+                                    getString(R.string.arnix_sync_current, current.lastPathSegment)
+                                }
+                            )
+                            .setPositiveButton(R.string.arnix_sync_choose) { _, _ ->
+                                pickSyncFolder.launch(null)
+                            }
+                            .apply {
+                                if (current != null) {
+                                    setNegativeButton(R.string.arnix_sync_turn_off) { _, _ ->
+                                        ArnixSaveSync.setTreeUri(requireContext(), null)
+                                    }
+                                }
+                            }
+                            .setNeutralButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                )
+            )
             add(
                 HomeSetting(
                     R.string.advanced_settings,

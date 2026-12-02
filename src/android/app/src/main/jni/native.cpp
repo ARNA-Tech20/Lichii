@@ -6,6 +6,8 @@
 #define VMA_IMPLEMENTATION
 #include "video_core/vulkan_common/vma.h"
 
+#include <chrono>
+#include <filesystem>
 #include <codecvt>
 #include <cstdio>
 #include <cstring>
@@ -84,6 +86,8 @@ extern "C" {
 #include "frontend_common/config.h"
 #include "frontend_common/firmware_manager.h"
 #ifdef ENABLE_UPDATE_CHECKER
+#include <fmt/format.h>
+#include "frontend_common/save_sync.h"
 #include "frontend_common/update_checker.h"
 #endif
 #include "hid_core/frontend/emulated_controller.h"
@@ -2355,6 +2359,87 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_zortos293_lichii_NativeLibrary_getDe
             reinterpret_cast<const jbyte*>(Core::Constants::ACCOUNT_BACKUP_JPEG.data()));
     }
     return result;
+}
+
+// Arnix: one game's save against the shared sync folder (a local mirror of the Google Drive
+// folder, which the app copies in before and out after). choice: 0 decide, 1 keep this phone's
+// save on a conflict, 2 take the shared one. Returns "<code>|<device>|<updated ms>|<message>"
+// with code 0 nothing to do, 1 uploaded, 2 downloaded, 3 conflict (ask), -1 error.
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncSave(JNIEnv* env, jobject obj,
+                                                                     jstring j_sync_root,
+                                                                     jstring j_program_id,
+                                                                     jboolean starting,
+                                                                     jint choice) {
+    namespace Sync = FrontendCommon::SaveSync;
+    const auto reply = [env](int code, const std::string& device, u64 updated,
+                             const std::string& message) {
+        return Common::Android::ToJString(
+            env, fmt::format("{}|{}|{}|{}", code, device, updated, message));
+    };
+    const std::string root_text = Common::Android::GetJString(env, j_sync_root);
+    const u64 title_id = EmulationSession::GetProgramId(env, j_program_id);
+    if (title_id == 0 || root_text.empty()) {
+        return reply(0, "", 0, "");
+    }
+    const std::filesystem::path root{std::u8string(root_text.begin(), root_text.end())};
+    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
+    const auto state_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync";
+    const auto local = Sync::FindSaveDir(save_root, title_id);
+    const std::string local_hash = local ? Sync::HashSaveDir(*local) : std::string{};
+    const auto remote = Sync::ReadRemoteMeta(root, title_id);
+    const std::string device = remote ? remote->device : std::string{};
+    const u64 updated = remote ? remote->updated_ms : 0;
+
+    auto action = Sync::Decide(local_hash, Sync::ReadLocalState(state_dir, title_id), remote);
+    if ((starting && action == Sync::Action::Upload) ||
+        (!starting && action == Sync::Action::Download)) {
+        action = Sync::Action::None;
+    }
+    if (action == Sync::Action::Conflict) {
+        if (choice == 0) {
+            return reply(3, device, updated, "");
+        }
+        action = choice == 1 ? Sync::Action::Upload : Sync::Action::Download;
+    }
+    const auto now = static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::system_clock::now().time_since_epoch())
+                                          .count());
+    const std::string stamp = fmt::format("{}", now);
+    std::string error;
+    std::optional<Sync::LocalState> synced;
+    int code = 0;
+    if (action == Sync::Action::Upload && local) {
+        if (remote) {
+            // Keep the other device's save before it is replaced.
+            std::error_code ec;
+            const auto backup = state_dir / "backups" / fmt::format("{:016X}", title_id) /
+                                (stamp + "-" + remote->device);
+            std::filesystem::create_directories(backup, ec);
+            std::filesystem::copy(root / fmt::format("{:016X}", title_id) / "save", backup,
+                                  std::filesystem::copy_options::recursive, ec);
+        }
+        synced = Sync::Upload(*local, root, title_id, "Android", now, error);
+        code = 1;
+    } else if (action == Sync::Action::Download) {
+        const auto target = local ? local : Sync::NewSaveDir(save_root, title_id);
+        if (!target) {
+            error = "no profile has saved a game on this phone yet; start any game once";
+        } else {
+            synced = Sync::Download(root, title_id, *target, state_dir / "backups", stamp, error);
+            code = 2;
+        }
+    } else if (action == Sync::Action::None && !local_hash.empty() && remote &&
+               remote->hash == local_hash) {
+        synced = Sync::LocalState{local_hash, remote->updated_ms};
+    }
+    if (!error.empty()) {
+        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, error);
+        return reply(-1, device, updated, error);
+    }
+    if (synced) {
+        Sync::WriteLocalState(state_dir, title_id, *synced);
+    }
+    return reply(synced ? code : 0, device, updated, "");
 }
 
 } // extern "C"

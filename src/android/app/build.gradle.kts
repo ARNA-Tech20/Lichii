@@ -189,8 +189,10 @@ android {
             isDefault = true
             minSdk = 33
 
-            manifestPlaceholders += mapOf("appNameBase" to "Eden")
-            resValue("string", "app_name_suffixed", "Eden")
+            // Arnix: own package so it installs next to Eden/Lichii.
+            applicationId = "io.github.arnatech20.arnix"
+            manifestPlaceholders += mapOf("appNameBase" to "Arnix")
+            resValue("string", "app_name_suffixed", "Arnix")
 
             ndk {
                 abiFilters += listOf("arm64-v8a")
@@ -269,7 +271,7 @@ android {
 
         // apply nightly suffix I/A
         resValue("string", "app_name_suffixed", "$currentName$suffix")
-        resValue("string", "app_name", "Eden$suffix")
+        resValue("string", "app_name", "$currentName$suffix")
     }
 
     sourceSets {

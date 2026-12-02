@@ -187,6 +187,18 @@ object NativeLibrary {
     external fun stopEmulation()
 
     /**
+     * Arnix: syncs one game's save with the local mirror of the shared Google Drive folder.
+     * Returns "<code>|<device>|<updated ms>|<message>": code 0 nothing to do, 1 uploaded,
+     * 2 downloaded, 3 conflict (ask the user, then call again with choice 1 or 2), -1 error.
+     */
+    external fun arnixSyncSave(
+        syncRoot: String,
+        programId: String,
+        starting: Boolean,
+        choice: Int
+    ): String
+
+    /**
      * Returns true if emulation is running (or is paused).
      */
     external fun isRunning(): Boolean

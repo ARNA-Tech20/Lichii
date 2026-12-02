@@ -1,0 +1,84 @@
+name: arnix-android
+
+# Arnix for Android: the mainline flavor only, arm64. release-binaries calls this to attach the
+# APK to a release; dispatch it on its own to try an Android change without building the PC.
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [arnix]
+    paths:
+      - "src/android/**"
+      - ".github/workflows/arnix-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: android-arm64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2000M
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          # getGitVersion() in build.gradle.kts runs git describe.
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install host tools
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y glslang-tools ccache ninja-build && break
+            sleep 20
+          done
+
+      - name: Install NDK and CMake
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.2.13676358" "cmake;3.31.5" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            ~/.gradle/caches
+            ~/.cache/cpm
+          key: arnix-android-${{ github.sha }}
+          restore-keys: arnix-android-
+
+      - name: Build APK
+        env:
+          # Optional: a release keystore. Without these secrets the APK is signed with the
+          # repository's debug key, which installs fine but must stay the same between updates.
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CCACHE: "true"
+          CPM_SOURCE_CACHE: ~/.cache/cpm
+        run: |
+          set -eu
+          sh .ci/android/build.sh -t standard -b Release
+          mkdir -p out
+          apk=$(ls artifacts/*mainline*release*.apk | head -1)
+          cp "$apk" "out/arnix-android-arm64-${GITHUB_SHA}.apk"
+          ls -l out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lichii-android-arm64-${{ github.sha }}
+          path: out/*.apk
+          if-no-files-found: error
