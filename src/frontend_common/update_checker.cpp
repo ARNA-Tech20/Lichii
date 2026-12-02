@@ -61,7 +61,18 @@ bool IsReleaseBuild(std::string_view build_tag, std::string_view platform) {
     return ParseBuildNumber(build_tag) && !platform.empty();
 }
 
-CheckResult Check() {
+std::vector<Common::Net::Release> ReleasesForChannel(std::span<const Common::Net::Release> releases,
+                                                     bool stable_only) {
+    std::vector<Common::Net::Release> offered;
+    for (const auto& release : releases) {
+        if (!stable_only || !release.prerelease) {
+            offered.push_back(release);
+        }
+    }
+    return offered;
+}
+
+CheckResult Check(bool stable_only) {
     if (!IsReleaseBuild(Common::g_build_release_tag, Common::g_build_release_platform)) {
         return {.failure = Failure::NotReleaseBuild};
     }
@@ -73,7 +84,8 @@ CheckResult Check() {
         return {.failure = failure, .status = list.status};
     }
 
-    auto update = SelectUpdate(list.releases, Common::g_build_release_tag,
+    const auto offered = ReleasesForChannel(list.releases, stable_only);
+    auto update = SelectUpdate(offered, Common::g_build_release_tag,
                                Common::g_build_release_platform,
                                Common::Net::CurrentLinuxPackage());
     if (update) {
@@ -82,8 +94,8 @@ CheckResult Check() {
     return {.update = std::move(update)};
 }
 
-std::optional<Common::Net::Release> GetUpdate() {
-    return Check().update;
+std::optional<Common::Net::Release> GetUpdate(bool stable_only) {
+    return Check(stable_only).update;
 }
 
 } // namespace UpdateChecker

@@ -788,6 +788,12 @@ InGameMenu::InGameMenu(const Actions& actions, QWidget* parent)
     chip(actions.frame_gen, QStringLiteral("film-strip"), tr("Frame gen"));
     chip(actions.effects, QStringLiteral("sparkle"), tr("FX"));
     chip(actions.turbo, QStringLiteral("lightning"), tr("Turbo"));
+    if (actions.speed_limit != nullptr) {
+        chip(actions.speed_limit, QStringLiteral("gauge"), tr("FPS limit"));
+    }
+    if (actions.mods != nullptr) {
+        chip(actions.mods, QStringLiteral("puzzle-piece"), tr("60 FPS mods"));
+    }
     features->addWidget(chips_holder);
     layout->addLayout(features);
     layout->addWidget(new Hairline(content));

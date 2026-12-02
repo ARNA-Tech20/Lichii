@@ -22,6 +22,11 @@ struct HardwareInfo {
 /// Starts from the GPU's name, then lets the GPU type, VRAM, CPU and RAM raise or cap it.
 [[nodiscard]] int SuggestHardwareTier(const HardwareInfo& info);
 
+/// Arnix: computers with less than 12 GiB of RAM keep texture caches small (low-RAM mode).
+[[nodiscard]] constexpr bool IsLowRamComputer(u64 ram_mb) {
+    return ram_mb != 0 && ram_mb < 12 * 1024;
+}
+
 /// A short text that changes when the computer does, so Arnix notices it moved to a new PC.
 [[nodiscard]] std::string HardwareSignature(const std::string& gpu_name, const HardwareInfo& info);
 

@@ -7,6 +7,10 @@ on:
         description: Publish the binaries as a GitHub release
         type: boolean
         default: true
+      stable:
+        description: "Arnix: publish on the Stable channel (a tested build); otherwise Test"
+        type: boolean
+        default: false
       include_whats_new:
         description: Include the staged What's New notes for this release
         type: boolean
@@ -1057,10 +1061,15 @@ jobs:
           ${pgo_note}
           EOF
 
+          # Arnix: Test builds are pre-releases; the Stable channel only offers the others.
+          channel=(--prerelease)
+          if [[ "${{ inputs.stable }}" == "true" ]]; then
+            channel=(--latest)
+          fi
           gh release create "${tag}" dist/* \
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
-            --prerelease \
+            "${channel[@]}" \
             --title "Arnix build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" \
             --notes-file notes.md
 

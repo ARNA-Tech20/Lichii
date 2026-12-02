@@ -68,3 +68,9 @@ TEST_CASE("The hardware signature ignores small RAM differences", "[hardware_tie
     REQUIRE(Settings::HardwareSignature("Intel UHD", a) !=
             Settings::HardwareSignature("RTX 3060", a));
 }
+
+TEST_CASE("Low-RAM mode is for computers under 12 GB", "[hardware_tier]") {
+    REQUIRE(Settings::IsLowRamComputer(8025));
+    REQUIRE_FALSE(Settings::IsLowRamComputer(16 * 1024));
+    REQUIRE_FALSE(Settings::IsLowRamComputer(0));
+}

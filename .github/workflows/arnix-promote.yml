@@ -1,0 +1,29 @@
+# Arnix: moves a tested release to the Stable channel (marks it as a full release, not a
+# pre-release). Run it from the Actions tab after testing a build on a real PC.
+name: arnix-promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to mark as Stable, e.g. build-15
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Mark the release as Stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag='${{ inputs.tag }}'
+          [[ "$tag" =~ ^build-[0-9]+$ ]] || { echo "::error::Expected a tag like build-15"; exit 1; }
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,name

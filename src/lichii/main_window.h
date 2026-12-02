@@ -433,8 +433,16 @@ private slots:
     void OnAutoOptimizeForThisPc();
     void OnInstallModPacks();
     void OnSaveBackupSettings();
+    void OnUpdateChannel();
+    void OnSaveSyncSettings();
+    /// Arnix: brings the game's save in line with the shared (Google Drive) folder. `starting`
+    /// is true before the game boots, false after it stopped.
+    void SyncSave(u64 title_id, bool starting);
     void BackUpSavesOf(u64 title_id, const QString& title);
     void WarnAboutPowerSaving();
+    void WarnAboutLowMemory();
+    void RememberRecentGame(u64 title_id, const QString& path);
+    void OnIdleWarmTick();
     void AutoConfigureGamepad();
     void LookForSixtyFpsCheat(u64 title_id);
     void OfferSixtyFpsCheat();
@@ -700,6 +708,7 @@ private:
     /// Arnix: the game whose saves are backed up when emulation stops.
     u64 backup_title_id{};
     bool power_warning_shown = false;
+    bool low_memory_warning_shown = false;
     /// Arnix: a 60 FPS cheat found online for the running game's version, offered at stop.
     struct SixtyFpsOffer {
         u64 title_id{};
@@ -742,6 +751,9 @@ private:
     std::shared_ptr<std::atomic_bool> nup_cancel;
     bool nup_running{};
     QPointer<ShaderWarmDialog> shader_warm_dialog;
+    /// Arnix: precaches shaders of recently played games while the computer is idle.
+    QPointer<ShaderWarmDialog> idle_warm_dialog;
+    QTimer* idle_warm_timer{};
     QPointer<WhatsNewDialog> whats_new_dialog;
     bool startup_whats_new_pending{};
     NxTools* nx_tools = nullptr;

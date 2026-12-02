@@ -84,6 +84,8 @@ public:
         QAction* frame_gen;
         QAction* turbo;
         QAction* effects;
+        QAction* speed_limit; ///< Arnix: framerate limit on/off, takes effect at once
+        QAction* mods;        ///< Arnix: the game's add-ons (60 FPS mods), apply at next start
         InGameControls controls;
     };
 

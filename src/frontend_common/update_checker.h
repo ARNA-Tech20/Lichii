@@ -9,6 +9,7 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 #include <string_view>
 #include "common/net/net.h"
 
@@ -38,8 +39,12 @@ Failure ClassifyFailure(int status);
 // Whether a build with this tag and platform can be compared against published releases.
 bool IsReleaseBuild(std::string_view build_tag, std::string_view platform);
 
-CheckResult Check();
-std::optional<Common::Net::Release> GetUpdate();
+/// Arnix: the Stable channel only offers releases not marked as pre-releases; Test offers all.
+CheckResult Check(bool stable_only = false);
+std::optional<Common::Net::Release> GetUpdate(bool stable_only = false);
+/// Arnix: the releases a channel may offer.
+std::vector<Common::Net::Release> ReleasesForChannel(std::span<const Common::Net::Release> releases,
+                                                     bool stable_only);
 std::optional<Common::Net::Release> SelectUpdate(
     std::span<const Common::Net::Release> releases, std::string_view build_tag,
     std::string_view platform, Common::Net::LinuxPackage package = Common::Net::LinuxPackage::Any);

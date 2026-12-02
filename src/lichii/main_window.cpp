@@ -20,6 +20,7 @@
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "common/shutdown_progress.h"
+#include "frontend_common/save_sync.h"
 #include "frontend_common/save_backup.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/mod_import.h"
@@ -888,6 +889,9 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     }
     // Controllers announce themselves a moment after the input drivers start.
     QTimer::singleShot(3000, this, &MainWindow::AutoConfigureGamepad);
+    idle_warm_timer = new QTimer(this);
+    connect(idle_warm_timer, &QTimer::timeout, this, &MainWindow::OnIdleWarmTick);
+    idle_warm_timer->start(60 * 1000);
 }
 
 MainWindow::~MainWindow() {
@@ -1676,6 +1680,8 @@ void MainWindow::InitializeWidgets() {
                                              .frame_gen = frame_gen_status_action,
                                              .turbo = turbo_action,
                                              .effects = post_shader_status_action,
+                                             .speed_limit = speed_limit_action,
+                                             .mods = ui->action_Configure_Current_Game,
                                              .controls = controls},
                                             this);
     const auto set_docked = [this](bool docked) {
@@ -2249,6 +2255,8 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Auto_Optimize, &MainWindow::OnAutoOptimizeForThisPc);
     connect_menu(ui->action_Install_Mod_Packs, &MainWindow::OnInstallModPacks);
     connect_menu(ui->action_Save_Backup, &MainWindow::OnSaveBackupSettings);
+    connect_menu(ui->action_Update_Channel, &MainWindow::OnUpdateChannel);
+    connect_menu(ui->action_Save_Sync, &MainWindow::OnSaveSyncSettings);
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -2760,6 +2768,8 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     }
     AutoConfigureGamepad();
     WarnAboutPowerSaving();
+    WarnAboutLowMemory();
+    SyncSave(params.program_id, true);
 
 #ifdef HAS_FLYHIGH
     // Frame generation was turned on in the settings, where nothing offers the model: offer it
@@ -2867,6 +2877,10 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         QtCommon::system->ApplySettings();
     }
 
+    if (idle_warm_dialog) {
+        static_cast<QDialog*>(idle_warm_dialog.data())->reject(); // The game needs the CPU now
+    }
+    RememberRecentGame(title_id, filename);
     PrepareShaderPrecache(title_id, std::filesystem::path{filename.toStdU16String()});
     speed_limit_before_hotkeys.reset();
     Settings::LogSettings();
@@ -3385,6 +3399,7 @@ void MainWindow::OnEmulationStopped() {
         bug_report_dialog->StopCapture();
     }
     if (backup_title_id != 0) {
+        SyncSave(backup_title_id, false);
         BackUpSavesOf(std::exchange(backup_title_id, 0), current_game_title);
     }
     if (sixty_fps_offer) {
@@ -5998,6 +6013,164 @@ void MainWindow::OfferSixtyFpsCheat() {
                                  .arg(on.join(QStringLiteral(", "))));
 }
 
+void MainWindow::OnSaveSyncSettings() {
+    const QString current = QString::fromStdString(config->ArnixValue("sync_dir"));
+    const QString explain =
+        tr("Arnix keeps each game's save the same on this PC and on your phone through a shared "
+           "folder. On the PC, pick a folder inside Google Drive (install Google Drive for "
+           "desktop first). On the phone, pick the same folder in Arnix's settings.\n\n"
+           "Before a game starts, Arnix takes the newer save from the folder; when you stop it, "
+           "Arnix puts your save there. If both changed, Arnix asks which to keep, and the save "
+           "it replaces is always backed up first.");
+    if (!current.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, tr("Save Sync"),
+                        tr("Syncing with:\n%1\n\n%2").arg(QDir::toNativeSeparators(current), explain),
+                        QMessageBox::NoButton, this);
+        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
+        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
+        box.addButton(QMessageBox::Close);
+        box.exec();
+        if (box.clickedButton() == off) {
+            config->SetArnixValue("sync_dir", {});
+            config->SaveAllValues();
+            return;
+        }
+        if (box.clickedButton() != change) {
+            return;
+        }
+    } else if (QMessageBox::information(this, tr("Save Sync"), explain,
+                                        QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok) {
+        return;
+    }
+    QString start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    for (const QString& drive : {QStringLiteral("G:/My Drive"), QStringLiteral("G:/Drive Saya")}) {
+        if (QDir(drive).exists()) {
+            start = drive;
+            break;
+        }
+    }
+    const QString folder =
+        QFileDialog::getExistingDirectory(this, tr("Shared folder for saves (in Google Drive)"), start);
+    if (folder.isEmpty()) {
+        return;
+    }
+    const QString target = QDir(folder).filePath(QStringLiteral("Arnix Sync"));
+    QDir().mkpath(target);
+    config->SetArnixValue("sync_dir", target.toStdString());
+    config->SaveAllValues();
+    QMessageBox::information(this, tr("Save Sync"),
+                             tr("Saves sync through:\n%1\n\nOn the phone, pick the same "
+                                "\"Arnix Sync\" folder in Arnix's settings.")
+                                 .arg(QDir::toNativeSeparators(target)));
+}
+
+void MainWindow::SyncSave(u64 title_id, bool starting) {
+    namespace Sync = FrontendCommon::SaveSync;
+    const std::string sync_dir = config->ArnixValue("sync_dir");
+    if (title_id == 0 || sync_dir.empty()) {
+        return;
+    }
+    const std::filesystem::path root{std::u8string(sync_dir.begin(), sync_dir.end())};
+    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
+    const auto state_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync";
+    const auto local = Sync::FindSaveDir(save_root, title_id);
+    const std::string local_hash = local ? Sync::HashSaveDir(*local) : std::string{};
+    const auto state = Sync::ReadLocalState(state_dir, title_id);
+    const auto remote = Sync::ReadRemoteMeta(root, title_id);
+    const std::string device = QSysInfo::machineHostName().toStdString();
+    const u64 now = static_cast<u64>(QDateTime::currentMSecsSinceEpoch());
+    const std::string stamp =
+        QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
+
+    auto action = Sync::Decide(local_hash, state, remote);
+    // Before a start only the other device's save matters; after a stop only ours does.
+    if ((starting && action == Sync::Action::Upload) ||
+        (!starting && action == Sync::Action::Download)) {
+        action = Sync::Action::None;
+    }
+    if (action == Sync::Action::Conflict) {
+        const QString theirs = QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(remote->updated_ms))
+                                   .toString(QStringLiteral("d MMM yyyy, h:mm ap"));
+        QMessageBox box(QMessageBox::Question, tr("Save Sync"),
+                        tr("This game's save changed on this PC and on %1 (saved %2) since they "
+                           "last synced.\n\nWhich save do you want to keep? The other one is "
+                           "backed up, not deleted.")
+                            .arg(QString::fromStdString(remote->device), theirs),
+                        QMessageBox::NoButton, this);
+        auto* const mine = box.addButton(tr("Keep This PC's Save"), QMessageBox::AcceptRole);
+        auto* const other = box.addButton(tr("Use %1's Save").arg(QString::fromStdString(remote->device)),
+                                          QMessageBox::AcceptRole);
+        box.addButton(tr("Decide Later"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() == mine) {
+            action = Sync::Action::Upload;
+            // Keep a copy of the other device's save before it is replaced.
+            std::error_code ec;
+            const auto backup = state_dir / "backups" / fmt::format("{:016X}", title_id) /
+                                (stamp + "-" + remote->device);
+            std::filesystem::create_directories(backup, ec);
+            std::filesystem::copy(root / fmt::format("{:016X}", title_id) / "save", backup,
+                                  std::filesystem::copy_options::recursive, ec);
+        } else if (box.clickedButton() == other) {
+            action = Sync::Action::Download;
+        } else {
+            return;
+        }
+    }
+
+    std::string error;
+    std::optional<Sync::LocalState> synced;
+    if (action == Sync::Action::Upload && local) {
+        synced = Sync::Upload(*local, root, title_id, device, now, error);
+    } else if (action == Sync::Action::Download) {
+        const auto target = local ? local : Sync::NewSaveDir(save_root, title_id);
+        if (!target) {
+            error = "no profile has saved a game on this PC yet; start any game once";
+        } else {
+            synced = Sync::Download(root, title_id, *target, state_dir / "backups", stamp, error);
+            if (synced) {
+                statusBar()->showMessage(tr("Took the newer save from %1.")
+                                             .arg(QString::fromStdString(remote->device)),
+                                         8000);
+            }
+        }
+    } else if (action == Sync::Action::None && !local_hash.empty() && remote &&
+               remote->hash == local_hash) {
+        synced = Sync::LocalState{local_hash, remote->updated_ms};
+    }
+    if (synced) {
+        Sync::WriteLocalState(state_dir, title_id, *synced);
+        LOG_INFO(Frontend, "Save sync for {:016X}: {}", title_id,
+                 action == Sync::Action::Upload     ? "uploaded"
+                 : action == Sync::Action::Download ? "downloaded"
+                                                    : "in sync");
+    } else if (!error.empty()) {
+        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, error);
+        QMessageBox::warning(this, tr("Save Sync"),
+                             tr("The save could not be synced: %1").arg(QString::fromStdString(error)));
+    }
+}
+
+void MainWindow::OnUpdateChannel() {
+    const bool test = config->ArnixValue("update_channel") == "test";
+    QMessageBox box(QMessageBox::Question, tr("Update Channel"),
+                    tr("Current channel: %1\n\nStable: only builds that were tested on a real PC "
+                       "before release.\nTest: every new build, including weekly Lichii updates "
+                       "that are not tested yet.")
+                        .arg(test ? tr("Test") : tr("Stable")),
+                    QMessageBox::NoButton, this);
+    auto* const stable = box.addButton(tr("Stable"), QMessageBox::AcceptRole);
+    auto* const testing = box.addButton(tr("Test"), QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(test ? testing : stable);
+    box.exec();
+    if (box.clickedButton() != stable && box.clickedButton() != testing) {
+        return;
+    }
+    config->SetArnixValue("update_channel", box.clickedButton() == testing ? "test" : "stable");
+    config->SaveAllValues();
+}
+
 void MainWindow::OnSaveBackupSettings() {
     const QString current = QString::fromStdString(config->ArnixValue("save_backup_dir"));
     if (!current.isEmpty()) {
@@ -6097,6 +6270,110 @@ void MainWindow::WarnAboutPowerSaving() {
 #endif
 }
 
+// Arnix: low-RAM mode. Little free memory makes Windows page the game out, which stutters
+// far more than any graphics setting; ask to close other programs first.
+void MainWindow::WarnAboutLowMemory() {
+    const u64 total = Common::GetMemInfo().TotalPhysicalMemory;
+    const u64 available = Common::GetAvailablePhysicalMemory();
+    if (low_memory_warning_shown || available == 0 || !Common::IsLowOnMemory(available, total) ||
+        config->ArnixValue("low_memory_warning") == "off") {
+        return;
+    }
+    low_memory_warning_shown = true;
+    QMessageBox box(
+        QMessageBox::Information, tr("Low Memory"),
+        tr("Only %1 GB of %2 GB memory is free. Games may stutter or close while Windows moves "
+           "memory to disk.\n\nClose other programs first, especially web browsers, then "
+           "start the game.")
+            .arg(static_cast<double>(available) / (1ull << 30), 0, 'f', 1)
+            .arg(static_cast<double>(total) / (1ull << 30), 0, 'f', 1),
+        QMessageBox::Ok, this);
+    auto* const never = new QCheckBox(tr("Don't show this again"));
+    box.setCheckBox(never);
+    box.exec();
+    if (never->isChecked()) {
+        config->SetArnixValue("low_memory_warning", "off");
+        config->SaveAllValues();
+    }
+}
+
+// Arnix: the last five games started, newest first, as "<title id hex>|<path>" entries.
+void MainWindow::RememberRecentGame(u64 title_id, const QString& path) {
+    if (title_id == 0) {
+        return;
+    }
+    const QString entry = QStringLiteral("%1|%2").arg(title_id, 16, 16, QLatin1Char('0')).arg(path);
+    QStringList recent = QString::fromStdString(config->ArnixValue("recent_games"))
+                             .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    recent.removeIf([&](const QString& e) { return e.section(QLatin1Char('|'), 0, 0) ==
+                                                   entry.section(QLatin1Char('|'), 0, 0); });
+    recent.prepend(entry);
+    while (recent.size() > 5) {
+        recent.removeLast();
+    }
+    config->SetArnixValue("recent_games", recent.join(QLatin1Char('\n')).toStdString());
+}
+
+// Arnix: after 10 minutes without keyboard or mouse input, on mains power, builds the shader
+// precache of a recently played game whose precache is missing or stale, so its next start
+// doesn't wait for it. Any input stops the build; it resumes at the next idle period.
+void MainWindow::OnIdleWarmTick() {
+#ifdef _WIN32
+    namespace ShaderWarm = VideoCommon::ShaderWarm;
+    LASTINPUTINFO input{sizeof(LASTINPUTINFO), 0};
+    const u64 idle_ms = GetLastInputInfo(&input) ? GetTickCount() - input.dwTime : 0;
+    if (idle_warm_dialog) {
+        if (emulation_running || idle_ms < 5000) {
+            LOG_INFO(Frontend, "Idle shader precache stopped: the computer is in use");
+            static_cast<QDialog*>(idle_warm_dialog.data())->reject();
+        }
+        return;
+    }
+    SYSTEM_POWER_STATUS power{};
+    const bool on_battery = GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+    if (emulation_running || idle_ms < 10 * 60 * 1000 || on_battery ||
+        (shader_warm_dialog && shader_warm_dialog->IsRunning()) ||
+        !Settings::values.use_disk_shader_cache.GetValue() ||
+        config->ArnixValue("idle_precache") == "off") {
+        return;
+    }
+    const bool precache_on = Settings::values.precache_shaders.GetValue() !=
+                             Settings::PrecacheShaders::Off;
+    for (const QString& entry : QString::fromStdString(config->ArnixValue("recent_games"))
+                                    .split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const u64 title_id = entry.section(QLatin1Char('|'), 0, 0).toULongLong(nullptr, 16);
+        const QString game = entry.section(QLatin1Char('|'), 1);
+        auto path = std::filesystem::path{game.toStdU16String()};
+        std::error_code ec;
+        if (title_id == 0 || !std::filesystem::exists(path, ec)) {
+            continue;
+        }
+        const auto warm_file = ShaderWarm::ComputeWarmPath(title_id);
+        if (!precache_on && !ShaderWarm::WarmRequested(warm_file)) {
+            continue;
+        }
+        if (!ShaderWarm::WarmFilesStale(warm_file) && !ShaderWarm::WarmPending(title_id)) {
+            continue;
+        }
+        if (std::filesystem::is_directory(path, ec)) {
+            path /= "main";
+        }
+        LOG_INFO(Frontend, "Idle shader precache for {:016x}", title_id);
+        idle_warm_dialog = new ShaderWarmDialog(*QtCommon::system, path, title_id,
+                                                GameTitleName(game.toStdString()), this);
+        // The dialog is never shown, so it is only closed here, once its build is over.
+        connect(idle_warm_dialog, &ShaderWarmDialog::BuildFinished, idle_warm_dialog,
+                [dialog = idle_warm_dialog.data(), title_id](bool ok) {
+                    LOG_INFO(Frontend, "Idle shader precache for {:016x} {}", title_id,
+                             ok ? "done" : "stopped or failed");
+                    dialog->deleteLater();
+                });
+        idle_warm_dialog->Start();
+        return;
+    }
+#endif
+}
+
 // Arnix: player 1 still on the default keyboard while a gamepad is plugged in gets that gamepad
 // mapped, once per gamepad, so a later switch back to the keyboard is kept.
 void MainWindow::AutoConfigureGamepad() {
@@ -6152,6 +6429,10 @@ int MainWindow::ApplyAutoPresetForThisPc() {
     Settings::values.scaling_filter.SetValue(preset.filter);
     Settings::values.anti_aliasing.SetValue(preset.anti_aliasing);
     Settings::values.frame_gen.SetValue(preset.frame_generation);
+    // Low-RAM mode: with under 12 GiB the texture cache stays small so Windows doesn't page.
+    if (Settings::IsLowRamComputer(Common::GetMemInfo().TotalPhysicalMemory >> 20)) {
+        Settings::values.vram_usage_mode.SetValue(Settings::VramUsageMode::Conservative);
+    }
     config->SetAutoGraphicsPreset(true);
     const auto info = Spotlight::DetectHardware(record);
     config->SetHardwareSignature(
@@ -7273,7 +7554,10 @@ void MainWindow::CheckForUpdates(bool manual) {
     }
     update_check_running = true;
     update_check_manual = manual;
-    update_future = QtConcurrent::run([] { return UpdateChecker::Check(); });
+    // Arnix: Stable (default) only offers tested releases; Test offers every build.
+    const bool stable_only = config->ArnixValue("update_channel") != "test";
+    update_future =
+        QtConcurrent::run([stable_only] { return UpdateChecker::Check(stable_only); });
     update_watcher.setFuture(update_future);
 }
 
