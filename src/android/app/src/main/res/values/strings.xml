@@ -1891,17 +1891,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <!-- Arnix save sync -->
     <string name="arnix_sync_title">Save Sync (Google Drive)</string>
     <string name="arnix_sync_description">Keep game saves the same on this phone and your PC</string>
-    <string name="arnix_sync_help">Pick a folder in Google Drive (for example My Drive). Arnix keeps an "Arnix Sync" folder there. On the PC, pick the same Google Drive folder in Tools → Save Sync.
-
-Before a game starts, the newer save is taken; after it stops, this phone's save is sent back. If both changed, Arnix asks which one to keep.</string>
+    <string name="arnix_sync_help">Pick a folder in Google Drive (for example My Drive). Arnix keeps an \"Arnix Sync\" folder there. On the PC, pick the same Google Drive folder in Tools → Save Sync.\n\nBefore a game starts, the newer save is taken; after it stops, this phone\'s save is sent back. If both changed, Arnix asks which one to keep.</string>
     <string name="arnix_sync_current">Syncing with: %1$s</string>
     <string name="arnix_sync_choose">Choose folder</string>
     <string name="arnix_sync_turn_off">Turn off</string>
     <string name="arnix_sync_on">Save Sync is on</string>
     <string name="arnix_sync_took_newer">Took the newer save from %1$s</string>
     <string name="arnix_sync_failed">Save Sync failed: %1$s</string>
-    <string name="arnix_sync_conflict">This game's save changed on this phone and on %1$s (%2$s). Which one should be kept? The other is backed up first.</string>
-    <string name="arnix_sync_keep_phone">Keep this phone's</string>
-    <string name="arnix_sync_use_other">Use %1$s's</string>
+    <string name="arnix_sync_conflict">This game\'s save changed on this phone and on %1$s (%2$s). Which one should be kept? The other is backed up first.</string>
+    <string name="arnix_sync_keep_phone">Keep this phone\'s</string>
+    <string name="arnix_sync_use_other">Use %1$s\'s</string>
     <string name="arnix_sync_later">Decide later</string>
 </resources>
