@@ -75,6 +75,9 @@ class GameList : public QWidget {
     Q_OBJECT
 
 public:
+    /// Looks up artwork for the games without a picture (after a SteamGridDB key is set).
+    void QueueArtworkLookups();
+
     explicit GameList(std::shared_ptr<FileSys::VfsFilesystem> vfs_,
                       FileSys::ManualContentProvider* provider_,
                       PlayTime::PlayTimeManager& play_time_manager_, Core::System& system_,
@@ -93,6 +96,8 @@ public:
     void PlaySingleResult();
     void ShowSelectedGameMenu(const QPoint& global_position);
     bool IsPopulating() const;
+    /// Arnix: whether the library lists at least one game.
+    bool HasGames() const;
 
     void PopulateAsync(QVector<UISettings::GameDir>& game_dirs);
     void SetScanEnabled(bool enabled, bool stop_worker = true);
@@ -186,7 +191,6 @@ private:
     void RetranslateUI();
 
     /// Queues a SteamGridDB lookup for every game without artwork, once per game per session.
-    void QueueArtworkLookups();
     /// Queues one game; forced lookups run again and replace existing custom artwork.
     void QueueArtworkLookup(u64 program_id, const QString& title, bool forced);
     void StartArtworkLookups();

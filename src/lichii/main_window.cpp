@@ -122,6 +122,9 @@
 #include <QDate>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDirIterator>
+#include <QFileSystemWatcher>
+#include <QLineEdit>
 #include <QDateTime>
 #include <QTemporaryDir>
 #include <QNetworkRequest>
@@ -893,6 +896,17 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     idle_warm_timer = new QTimer(this);
     connect(idle_warm_timer, &QTimer::timeout, this, &MainWindow::OnIdleWarmTick);
     idle_warm_timer->start(60 * 1000);
+
+    // Arnix: updates and DLC dropped in the chosen folder install themselves.
+    updates_timer = new QTimer(this);
+    updates_timer->setSingleShot(true);
+    connect(updates_timer, &QTimer::timeout, this, [this] { AutoInstallUpdates(false); });
+    // Cloud and network folders don't always report changes: look again every 10 minutes.
+    auto* const updates_poll = new QTimer(this);
+    connect(updates_poll, &QTimer::timeout, this, [this] { AutoInstallUpdates(false); });
+    updates_poll->start(10 * 60 * 1000);
+    WatchUpdatesFolder();
+    QTimer::singleShot(8000, this, [this] { AutoInstallUpdates(false); });
 }
 
 MainWindow::~MainWindow() {
@@ -2093,6 +2107,13 @@ void MainWindow::ConnectWidgetEvents() {
             &MainWindow::OnGameListEditNxMetadata);
 #endif
     connect(game_list, &GameList::CopyTIDRequested, this, &MainWindow::OnGameListCopyTID);
+    // Arnix: once a library with games is listed, offer to set up covers (once).
+    connect(game_list, &GameList::PopulatingCompleted, this, [this] {
+        if (!cover_offered && !emulation_running && game_list->HasGames()) {
+            cover_offered = true;
+            QTimer::singleShot(1500, this, [this] { OfferCoverSetup(false); });
+        }
+    });
     connect(game_list, &GameList::CreateShortcut, this, &MainWindow::OnGameListCreateShortcut);
     connect(game_list, &GameList::AddDirectory, this, &MainWindow::OnGameListAddDirectory);
     connect(game_list_placeholder, &GameListPlaceholder::AddDirectory, this,
@@ -2296,6 +2317,8 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Save_Backup, &MainWindow::OnSaveBackupSettings);
     connect_menu(ui->action_Update_Channel, &MainWindow::OnUpdateChannel);
     connect_menu(ui->action_Save_Sync, &MainWindow::OnSaveSyncSettings);
+    connect_menu(ui->action_Updates_Folder, &MainWindow::OnUpdatesFolderSettings);
+    connect_menu(ui->action_Game_Covers, [this] { OfferCoverSetup(true); });
 #ifdef HAS_RESHADE
     connect_menu(ui->action_Look_Colour, &MainWindow::OnLookAndColour);
 #else
@@ -3455,6 +3478,8 @@ void MainWindow::OnEmulationStopped() {
     if (sixty_fps_offer) {
         QTimer::singleShot(0, this, &MainWindow::OfferSixtyFpsCheat);
     }
+    // Updates that arrived while the game ran install now that the NAND is free.
+    QTimer::singleShot(3000, this, [this] { AutoInstallUpdates(false); });
     UndoSessionSpeedChanges();
     shutdown_timer.stop();
     emu_terminate_timer.stop();
@@ -6212,6 +6237,261 @@ void MainWindow::OnLookAndColour() {
     UpdateInGameGraphicsSummary();
 }
 #endif
+
+void MainWindow::OnUpdatesFolderSettings() {
+    const QString current = QString::fromStdString(config->ArnixValue("updates_dir"));
+    const QString explain =
+        tr("Choose a folder for game updates and DLC you dumped from your own Switch. It can be "
+           "any folder: on this PC, a USB drive, a network share, or a cloud folder such as "
+           "Google Drive, OneDrive or Dropbox.\n\nArnix installs every update and DLC (.nsp, "
+           ".nsz) put there, on start, when the folder changes and after a game stops. A newer "
+           "update replaces the older one. Base games are left alone: keep those in a game "
+           "folder.");
+    if (!current.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, tr("Updates & DLC Folder"),
+                        tr("Installing updates and DLC from:\n%1\n\n%2")
+                            .arg(QDir::toNativeSeparators(current), explain),
+                        QMessageBox::NoButton, this);
+        auto* const check = box.addButton(tr("Check Now"), QMessageBox::AcceptRole);
+        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
+        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
+        box.addButton(QMessageBox::Close);
+        box.exec();
+        if (box.clickedButton() == check) {
+            AutoInstallUpdates(true);
+            return;
+        }
+        if (box.clickedButton() == off) {
+            config->SetArnixValue("updates_dir", {});
+            config->SaveAllValues();
+            WatchUpdatesFolder();
+            return;
+        }
+        if (box.clickedButton() != change) {
+            return;
+        }
+    } else if (QMessageBox::information(this, tr("Updates & DLC Folder"), explain,
+                                        QMessageBox::Ok | QMessageBox::Cancel) !=
+               QMessageBox::Ok) {
+        return;
+    }
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, tr("Updates & DLC Folder"),
+        current.isEmpty() ? QString::fromStdString(UISettings::values.roms_path) : current);
+    if (dir.isEmpty()) {
+        return;
+    }
+    config->SetArnixValue("updates_dir", dir.toStdString());
+    config->SaveAllValues();
+    WatchUpdatesFolder();
+    AutoInstallUpdates(true);
+}
+
+void MainWindow::WatchUpdatesFolder() {
+    if (updates_watcher == nullptr) {
+        updates_watcher = new QFileSystemWatcher(this);
+        // Copies arrive in pieces: wait for the folder to settle before installing.
+        connect(updates_watcher, &QFileSystemWatcher::directoryChanged, this,
+                [this] { updates_timer->start(15 * 1000); });
+    }
+    if (const QStringList watched = updates_watcher->directories(); !watched.isEmpty()) {
+        updates_watcher->removePaths(watched);
+    }
+    const QString dir = QString::fromStdString(config->ArnixValue("updates_dir"));
+    if (dir.isEmpty() || !QDir(dir).exists()) {
+        return;
+    }
+    QStringList folders{dir};
+    QDirIterator it(dir, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext() && folders.size() < 200) {
+        folders << it.next();
+    }
+    updates_watcher->addPaths(folders);
+}
+
+void MainWindow::AutoInstallUpdates(bool report) {
+    const QString dir = QString::fromStdString(config->ArnixValue("updates_dir"));
+    if (updates_running || dir.isEmpty()) {
+        return;
+    }
+    if (emulation_running) {
+        if (report) {
+            QMessageBox::information(this, tr("Updates & DLC Folder"),
+                                     tr("Updates install after the game stops."));
+        }
+        return;
+    }
+    if (!QDir(dir).exists()) {
+        if (report) {
+            QMessageBox::warning(this, tr("Updates & DLC Folder"),
+                                 tr("The folder %1 can't be reached. Is the drive connected?")
+                                     .arg(QDir::toNativeSeparators(dir)));
+        }
+        return;
+    }
+
+    // Each file is installed once: "<path>|<size>|<modified ms>" per line.
+    const QString done_text = QString::fromStdString(config->ArnixValue("updates_done"));
+    QSet<QString> done;
+    for (const QString& line : done_text.split(u'\n', Qt::SkipEmptyParts)) {
+        done.insert(line);
+    }
+    const auto stamp = [](const QFileInfo& info) {
+        return QStringLiteral("%1|%2|%3")
+            .arg(info.absoluteFilePath())
+            .arg(info.size())
+            .arg(info.lastModified().toMSecsSinceEpoch());
+    };
+    QStringList pending;
+    bool still_copying = false;
+    QDirIterator it(dir, {QStringLiteral("*.nsp"), QStringLiteral("*.nsz")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QFileInfo info(it.next());
+        if (done.contains(stamp(info))) {
+            continue;
+        }
+        if (info.lastModified().secsTo(QDateTime::currentDateTime()) < 60) {
+            still_copying = true; // Still being copied or synced: next time.
+            continue;
+        }
+        pending << info.absoluteFilePath();
+    }
+    if (still_copying) {
+        updates_timer->start(60 * 1000);
+    }
+    if (pending.isEmpty()) {
+        if (report) {
+            QMessageBox::information(this, tr("Updates & DLC Folder"),
+                                     tr("No new updates or DLC in the folder."));
+        }
+        return;
+    }
+
+    updates_running = true;
+    LOG_INFO(Frontend, "Installing {} update and DLC file(s) from {}", pending.size(),
+             dir.toStdString());
+    using Results = std::vector<std::pair<QString, ContentManager::InstallResult>>;
+    auto* const watcher = new QFutureWatcher<Results>(this);
+    connect(watcher, &QFutureWatcher<Results>::finished, this, [this, watcher, report, stamp] {
+        const Results results = watcher->result();
+        watcher->deleteLater();
+        updates_running = false;
+        QStringList lines =
+            QString::fromStdString(config->ArnixValue("updates_done")).split(u'\n',
+                                                                             Qt::SkipEmptyParts);
+        int installed = 0;
+        QStringList failed;
+        QStringList base_games;
+        for (const auto& [file, result] : results) {
+            lines << stamp(QFileInfo(file));
+            switch (result) {
+            case ContentManager::InstallResult::Success:
+            case ContentManager::InstallResult::Overwrite:
+                ++installed;
+                break;
+            case ContentManager::InstallResult::BaseInstallAttempted:
+                base_games << QFileInfo(file).fileName();
+                break;
+            case ContentManager::InstallResult::Failure:
+                failed << QFileInfo(file).fileName();
+                break;
+            }
+        }
+        // Forget files that left the folder, so the list doesn't grow forever.
+        while (lines.size() > 500) {
+            lines.removeFirst();
+        }
+        config->SetArnixValue("updates_done", lines.join(u'\n').toStdString());
+        config->SaveAllValues();
+        LOG_INFO(Frontend, "Updates folder: {} installed, {} failed, {} base games skipped",
+                 installed, failed.size(), base_games.size());
+        if (installed > 0) {
+            Common::FS::RemoveDirRecursively(
+                Common::FS::GetEdenPath(Common::FS::EdenPath::CacheDir) / "game_list");
+            game_list->PopulateAsync(UISettings::values.game_dirs);
+        }
+        if (report || !failed.isEmpty()) {
+            QString text = tr("%n update or DLC file(s) installed.", "", installed);
+            if (!failed.isEmpty()) {
+                text += QStringLiteral("\n\n") +
+                        tr("Could not install (check your keys, or the file may be damaged):\n%1")
+                            .arg(failed.join(u'\n'));
+            }
+            if (!base_games.isEmpty()) {
+                text += QStringLiteral("\n\n") +
+                        tr("Skipped base games (put these in a game folder):\n%1")
+                            .arg(base_games.join(u'\n'));
+            }
+            QMessageBox::information(this, tr("Updates & DLC Folder"), text);
+        } else if (installed > 0) {
+            statusBar()->showMessage(
+                tr("Installed %n update or DLC file(s) from the updates folder.", "", installed),
+                8000);
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([pending] {
+        Results results;
+        for (const QString& file : pending) {
+            results.emplace_back(
+                file, ContentManager::InstallNSP(*QtCommon::system, *QtCommon::vfs,
+                                                 file.toStdString(),
+                                                 [](size_t, size_t) { return false; }));
+        }
+        return results;
+    }));
+}
+
+void MainWindow::OfferCoverSetup(bool asked) {
+    if (!asked && (!UISettings::values.steamgriddb_api_key.GetValue().empty() ||
+                   config->ArnixValue("cover_setup") == "declined")) {
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Game Covers"));
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* text = new QLabel(
+        tr("Arnix can download covers and banners for your games from SteamGridDB, a free "
+           "community site.<br><br>1. <a href=\"https://www.steamgriddb.com/login\">Sign in to "
+           "SteamGridDB</a> (free, with a Steam account).<br>2. Open <a "
+           "href=\"https://www.steamgriddb.com/profile/preferences/api\">Preferences → API</a> "
+           "and copy your API key.<br>3. Paste it below.<br><br>Covers then download by "
+           "themselves for every game, including ones you add later."),
+        &dialog);
+    text->setWordWrap(true);
+    text->setOpenExternalLinks(true);
+    text->setTextFormat(Qt::RichText);
+    layout->addWidget(text);
+    auto* key = new QLineEdit(&dialog);
+    key->setEchoMode(QLineEdit::Password);
+    key->setPlaceholderText(tr("SteamGridDB API key"));
+    key->setText(QString::fromStdString(UISettings::values.steamgriddb_api_key.GetValue()));
+    layout->addWidget(key);
+    auto* buttons = new QDialogButtonBox(&dialog);
+    auto* save = buttons->addButton(tr("Get Covers"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(tr("Not Now"), QDialogButtonBox::RejectRole);
+    auto* never = asked ? nullptr : buttons->addButton(tr("Don't Ask Again"),
+                                                       QDialogButtonBox::DestructiveRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (never != nullptr) {
+        connect(never, &QPushButton::clicked, &dialog, [this, &dialog] {
+            config->SetArnixValue("cover_setup", "declined");
+            config->SaveAllValues();
+            dialog.reject();
+        });
+    }
+    save->setEnabled(!key->text().trimmed().isEmpty());
+    connect(key, &QLineEdit::textChanged, save,
+            [save](const QString& value) { save->setEnabled(!value.trimmed().isEmpty()); });
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    UISettings::values.steamgriddb_api_key.SetValue(key->text().trimmed().toStdString());
+    config->SaveAllValues();
+    game_list->QueueArtworkLookups();
+}
 
 void MainWindow::OnUpdateChannel() {
     const bool test = config->ArnixValue("update_channel") == "test";

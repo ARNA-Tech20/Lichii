@@ -404,6 +404,21 @@ void GameList::ShowSelectedGameMenu(const QPoint& position) {
     menu.exec(position);
 }
 
+bool GameList::HasGames() const {
+    const std::function<bool(const QStandardItem*)> visit = [&](const QStandardItem* parent) {
+        for (int row = 0; row < parent->rowCount(); ++row) {
+            const QStandardItem* item = parent->child(row);
+            if (item->data(GameListItem::TypeRole).value<GameListItemType>() ==
+                    GameListItemType::Game ||
+                visit(item)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return visit(item_model->invisibleRootItem());
+}
+
 bool GameList::IsPopulating() const {
     return m_populating;
 }

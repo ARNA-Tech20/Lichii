@@ -434,6 +434,12 @@ private slots:
     void OnInstallModPacks();
     void OnSaveBackupSettings();
     void OnUpdateChannel();
+    void OnUpdatesFolderSettings();
+    void WatchUpdatesFolder();
+    /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
+    void AutoInstallUpdates(bool report);
+    /// Arnix: asks for a SteamGridDB key once, or whenever asked from the Tools menu.
+    void OfferCoverSetup(bool asked);
 #ifdef HAS_RESHADE
     void OnLookAndColour();
 #endif
@@ -758,6 +764,10 @@ private:
     /// Arnix: precaches shaders of recently played games while the computer is idle.
     QPointer<ShaderWarmDialog> idle_warm_dialog;
     QTimer* idle_warm_timer{};
+    QTimer* updates_timer{};
+    class QFileSystemWatcher* updates_watcher{};
+    bool updates_running{};
+    bool cover_offered{};
     QPointer<WhatsNewDialog> whats_new_dialog;
     bool startup_whats_new_pending{};
     NxTools* nx_tools = nullptr;
