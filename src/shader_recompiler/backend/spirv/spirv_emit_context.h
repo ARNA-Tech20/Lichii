@@ -66,6 +66,7 @@ struct ImageDefinition {
     Id pointer_type;
     u32 count;
     bool is_integer;
+    bool has_read_format{};
 };
 
 struct UniformDefinitions {
@@ -422,6 +423,9 @@ public:
     /// memory from this word (A, B and C/D tiles of 16x16 fp16, 128 words each).
     std::optional<u32> tensor_scratch_word;
     Id tensor_subgroup_id{};
+    /// Set when the software matrix helpers stage their operands in shared memory: 48 uvec4 a
+    /// 32-lane subgroup, A's 16 rows then B's 8 columns, 2 uvec4 each.
+    Id software_hmma_stage{};
     /// The software matrix functions round to fp16 with a native conversion, which needs the
     /// entry point's fp16 round-to-nearest-even and denorm preserve modes.
     bool native_half_rounding{};
@@ -463,6 +467,7 @@ public:
     Id mesh_task_payload_buffer{};
     Id mesh_task_offsets_buffer{};
     Id mesh_task_args_buffer{};
+    Id mesh_task_lookup{};
     Id mesh_group_index{};
     /// NumWorkgroups of a native mesh program (Profile::has_broken_mesh_user_sgprs only).
     Id mesh_num_workgroups{};
@@ -524,6 +529,7 @@ private:
     void DefineOutputs(const IR::Program& program);
     void DefineMesh(const IR::Program& program);
     void DefineMeshEmulationOutput();
+    void DefineMeshTaskLookup();
 };
 
 } // namespace Shader::Backend::SPIRV
