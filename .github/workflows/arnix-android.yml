@@ -79,6 +79,13 @@ jobs:
           cp "$apk" "out/arnix-android-arm64-${GITHUB_SHA}.apk"
           ls -l out
 
+      # Gradle stops at the first compile error; list every one so a fix round covers them all.
+      - name: List all compile errors
+        if: failure()
+        run: |
+          dir=$(dirname "$(find src/android/app/.cxx -name build.ninja | head -1)")
+          ninja -C "$dir" -k 0 2>&1 | grep -E "error:|FAILED:" | sort -u | head -300 || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
