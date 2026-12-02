@@ -24,6 +24,9 @@ public:
     /// Arnix: the computer the Auto preset was last chosen for (common/hardware_tier.h).
     std::string HardwareSignature();
     void SetHardwareSignature(const std::string& signature);
+    /// Arnix: plain string values in the Ui group (save backup folder and similar).
+    std::string ArnixValue(const std::string& key);
+    void SetArnixValue(const std::string& key, const std::string& value);
 
     void ReadQtControlPlayerValues(std::size_t player_index);
     void SaveQtControlPlayerValues(std::size_t player_index);

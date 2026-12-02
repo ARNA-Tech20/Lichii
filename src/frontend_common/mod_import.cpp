@@ -195,6 +195,13 @@ bool HasLayerOrCheats(const fs::path& dir) {
 
 } // namespace
 
+bool HasSixtyFpsCheat(const std::string& cheat_file) {
+    std::string master;
+    std::vector<CheatSection> cheats;
+    SplitCheats(cheat_file, master, cheats);
+    return std::ranges::any_of(cheats, [](const CheatSection& c) { return IsSixtyFps(c.name); });
+}
+
 u64 TitleIdFromName(const std::string& name) {
     static const std::regex title{R"(\[(0100[0-9A-Fa-f]{12})\])"};
     std::smatch match;

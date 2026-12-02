@@ -9,9 +9,13 @@
 #include <QPushButton>
 #include <QStyle>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 
+#include "common/fs/path_util.h"
+#include "common/scm_rev.h"
+#include "core/core.h"
 #include "lichii/bug_report_dialog.h"
 #include "lichii/spotlight/notice.h"
 #include "lichii/spotlight/theme.h"
@@ -20,7 +24,8 @@
 BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
     : Spotlight::Dialog(parent), stop{std::make_shared<std::atomic<bool>>(false)},
       bundle{std::make_shared<Core::Nx2Debug::BugBundle>(
-          system, Core::Nx2Debug::BugBundle::Options{.trigger = "ui"})} {
+          system, Core::Nx2Debug::BugBundle::Options{.trigger = "ui"})},
+      program_id{system.GetApplicationProcessProgramID()} {
     setWindowTitle(tr("Report a Bug"));
     SetIcon(u"bug", Spotlight::Color::Accent());
     SetCardWidth(505);
@@ -80,9 +85,15 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
         tr("Open Folder"));
     open_folder->setAutoDefault(false);
     open_folder->hide();
+    // Arnix: reports go to the fork's issue tracker. Issues are public, so the page asks for
+    // the log only; the ZIP holds game textures and shaders.
+    open_issue = new QPushButton(tr("Open GitHub Issue"));
+    open_issue->setAutoDefault(false);
+    open_issue->hide();
     auto* const button_row = new QHBoxLayout;
     button_row->setContentsMargins(0, 12, 0, 0);
     button_row->addWidget(open_folder);
+    button_row->addWidget(open_issue);
     button_row->addWidget(buttons, 1);
     layout->addLayout(button_row);
 
@@ -91,6 +102,24 @@ BugReportDialog::BugReportDialog(Core::System& system, QWidget* parent)
     connect(open_folder, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(
             Core::Nx2Debug::BugBundle::DefaultDirectory().generic_string())));
+    });
+    connect(open_issue, &QPushButton::clicked, this, [this] {
+        const QString what = description->toPlainText().trimmed();
+        QString body = tr("**What happened**\n%1\n\n**Build:** %2\n**Game program id:** %3\n\n"
+                          "Attach `eden_log.txt` from the log folder that opened (drag it here). Do not "
+                          "attach the report ZIP: it contains game textures and shaders.")
+                           .arg(what.isEmpty() ? tr("(describe it here)") : what,
+                                QString::fromUtf8(Common::g_build_fullname),
+                                QStringLiteral("%1").arg(program_id, 16, 16, QLatin1Char('0'))
+                                    .toUpper());
+        QUrlQuery query;
+        query.addQueryItem(QStringLiteral("title"), what.left(80).section(QLatin1Char('\n'), 0, 0));
+        query.addQueryItem(QStringLiteral("body"), body);
+        QUrl url(QStringLiteral("https://github.com/ARNA-Tech20/Lichii/issues/new"));
+        url.setQuery(query);
+        QDesktopServices::openUrl(url);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(
+            Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir).generic_string())));
     });
     connect(&writer, &QFutureWatcher<Written>::finished, this,
             [this] { ShowResult(writer.result()); });
@@ -167,6 +196,7 @@ void BugReportDialog::ShowResult(const Written& written) {
                               .arg(QString::number(written.result.dropped.size())));
     dropped_note->setHidden(written.result.dropped.empty());
     open_folder->show();
+    open_issue->show();
     FitHeight();
 }
 

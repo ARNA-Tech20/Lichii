@@ -47,6 +47,9 @@ struct ModImportResult {
 /// Writes each imported add-on's on/off state into Settings::values.disabled_addons.
 void ApplyImportedAddonStates(const ModImportResult& result);
 
+/// True when a dmnt cheat file holds a cheat named 60 FPS.
+[[nodiscard]] bool HasSixtyFpsCheat(const std::string& cheat_file);
+
 /// The `[0100...]`-style title id in a file name, or 0.
 [[nodiscard]] u64 TitleIdFromName(const std::string& name);
 

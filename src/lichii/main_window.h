@@ -51,6 +51,7 @@
 #include "frontend_common/update_checker.h"
 #endif
 
+class QNetworkAccessManager;
 class QtConfig;
 class EmuThread;
 class GameList;
@@ -427,6 +428,12 @@ private slots:
     void OnApplyLowEndPreset();
     void OnAutoOptimizeForThisPc();
     void OnInstallModPacks();
+    void OnSaveBackupSettings();
+    void BackUpSavesOf(u64 title_id, const QString& title);
+    void WarnAboutPowerSaving();
+    void AutoConfigureGamepad();
+    void LookForSixtyFpsCheat(u64 title_id);
+    void OfferSixtyFpsCheat();
     void OnDataDialog();
     void OnFocusLibrarySearch();
     void OnToggleStatusBar();
@@ -686,6 +693,17 @@ private:
     // The path to the game currently running
     QString current_game_path;
     QString current_game_title;
+    /// Arnix: the game whose saves are backed up when emulation stops.
+    u64 backup_title_id{};
+    bool power_warning_shown = false;
+    /// Arnix: a 60 FPS cheat found online for the running game's version, offered at stop.
+    struct SixtyFpsOffer {
+        u64 title_id{};
+        std::string build_id;
+        QByteArray cheat_file;
+    };
+    std::optional<SixtyFpsOffer> sixty_fps_offer;
+    QNetworkAccessManager* sixty_fps_network{};
     // Whether a user was set on the command line (skips UserSelector if it's forced to show up)
     bool user_flag_cmd_line = false;
 

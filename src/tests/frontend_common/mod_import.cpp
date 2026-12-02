@@ -142,3 +142,10 @@ TEST_CASE("Title ids are read from file names", "[mod_import]") {
             0x0100152000022000);
     REQUIRE(FrontendCommon::TitleIdFromName("no id here") == 0);
 }
+
+TEST_CASE("60 FPS cheats are recognised by name", "[mod_import]") {
+    REQUIRE(FrontendCommon::HasSixtyFpsCheat(CheatFile));
+    REQUIRE(FrontendCommon::HasSixtyFpsCheat("[Unlock 60fps]\n04000000 0 1\n"));
+    REQUIRE_FALSE(FrontendCommon::HasSixtyFpsCheat("[30 FPS]\n04000000 0 1\n[160 FPS]\n0\n"));
+    REQUIRE_FALSE(FrontendCommon::HasSixtyFpsCheat(""));
+}

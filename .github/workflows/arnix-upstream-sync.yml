@@ -1,0 +1,96 @@
+# Arnix: brings Lichii's new commits into Arnix once a week. A clean merge is pushed to a branch,
+# tested by build-check and opened as a pull request against arnix; nothing reaches arnix until
+# the owner merges it. A merge with conflicts opens an issue listing the files instead.
+name: arnix-upstream-sync
+
+on:
+  schedule:
+    - cron: "17 1 * * 1" # Mondays, 09:17 Malaysia time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: arnix-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    env:
+      UPSTREAM: https://github.com/zortos293/Lichii.git
+      UPSTREAM_BRANCH: nx2
+      BASE: arnix
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+          lfs: false
+
+      - name: Merge upstream
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "arnix-sync[bot]"
+          git config user.email "arnix-sync@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM" "$UPSTREAM_BRANCH"
+          upstream=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Arnix already has upstream ${upstream::7}"
+            echo "result=current" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count=$(git rev-list --count "HEAD..$upstream")
+          branch="upstream-sync/$(date -u +%Y-%m-%d)-${upstream::7}"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "upstream=${upstream::7}" >> "$GITHUB_OUTPUT"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          git checkout -b "$branch"
+          if git merge --no-ff --no-edit -m "Merge Lichii ${upstream::7} ($count commits)" "$upstream"; then
+            git push origin "$branch"
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and open a pull request
+        if: steps.merge.outputs.result == 'merged'
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch='${{ steps.merge.outputs.branch }}'
+          # Runs started with the workflow token only fire on workflow_dispatch, so start the
+          # tests explicitly.
+          gh workflow run build-check.yml --ref "$branch"
+          gh pr create --base "$BASE" --head "$branch" \
+            --title "Lichii ${{ steps.merge.outputs.upstream }}: ${{ steps.merge.outputs.count }} new commits" \
+            --body "This merges Lichii's latest \`$UPSTREAM_BRANCH\` into Arnix without conflicts.
+
+          build-check is running on \`$branch\`; merge this once it passes. After merging, run
+          **release-binaries** (publish on) to ship it.
+
+          Upstream commits: https://github.com/zortos293/Lichii/commits/${{ env.UPSTREAM_BRANCH }}"
+
+      - name: Report conflicts
+        if: steps.merge.outputs.result == 'conflict'
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=$(sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt")
+          gh issue create \
+            --title "Upstream sync: Lichii ${{ steps.merge.outputs.upstream }} conflicts with Arnix" \
+            --body "Merging ${{ steps.merge.outputs.count }} new Lichii commits stopped on conflicts in:
+
+          $files
+
+          These files carry Arnix changes that Lichii also edited. Resolve them by hand (or ask
+          for help with this issue), then run this workflow again."

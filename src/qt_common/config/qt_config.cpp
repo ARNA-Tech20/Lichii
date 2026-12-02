@@ -102,6 +102,19 @@ void QtConfig::SetHardwareSignature(const std::string& signature) {
     EndGroup();
 }
 
+std::string QtConfig::ArnixValue(const std::string& key) {
+    BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
+    std::string value = ReadStringSetting("arnix_" + key);
+    EndGroup();
+    return value;
+}
+
+void QtConfig::SetArnixValue(const std::string& key, const std::string& value) {
+    BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
+    WriteStringSetting("arnix_" + key, value);
+    EndGroup();
+}
+
 void QtConfig::SaveLastSeenRelease(u32 build) {
     UISettings::values.last_seen_release = build;
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));

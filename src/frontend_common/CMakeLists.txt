@@ -20,6 +20,7 @@ add_library(frontend_common STATIC
     update_installer.h update_installer.cpp
     mod_manager.h mod_manager.cpp
     mod_import.h mod_import.cpp
+    save_backup.h save_backup.cpp
     nx_archive.h nx_archive.cpp)
 
 if (ENABLE_UPDATE_CHECKER)

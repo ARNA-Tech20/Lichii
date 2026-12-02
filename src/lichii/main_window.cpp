@@ -11,6 +11,7 @@
 #undef VMA_IMPLEMENTATION
 #endif
 
+#include <fstream>
 #include <functional>
 #include <set>
 #include <QSysInfo>
@@ -19,6 +20,7 @@
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "common/shutdown_progress.h"
+#include "frontend_common/save_backup.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/mod_import.h"
 #include "frontend_common/settings_generator.h"
@@ -118,6 +120,11 @@
 #include <QDate>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDateTime>
+#include <QTemporaryDir>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QNetworkAccessManager>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -869,6 +876,8 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         startup_whats_new_pending = true;
         QTimer::singleShot(0, this, &MainWindow::MaybeShowStartupWhatsNew);
     }
+    // Controllers announce themselves a moment after the input drivers start.
+    QTimer::singleShot(3000, this, &MainWindow::AutoConfigureGamepad);
 }
 
 MainWindow::~MainWindow() {
@@ -2204,6 +2213,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Low_End_Preset, &MainWindow::OnApplyLowEndPreset);
     connect_menu(ui->action_Auto_Optimize, &MainWindow::OnAutoOptimizeForThisPc);
     connect_menu(ui->action_Install_Mod_Packs, &MainWindow::OnInstallModPacks);
+    connect_menu(ui->action_Save_Backup, &MainWindow::OnSaveBackupSettings);
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -2708,6 +2718,8 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     if (shutdown_game_in_progress) {
         return;
     }
+    AutoConfigureGamepad();
+    WarnAboutPowerSaving();
 
 #ifdef HAS_FLYHIGH
     // Frame generation was turned on in the settings, where nothing offers the model: offer it
@@ -3103,6 +3115,8 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
                      .arg(QString::fromStdString(title_name), instruction_set_suffix)
                      .toStdString();
     LOG_INFO(Frontend, "Booting game: {:016X} | {} | {}", title_id, title_name, title_version);
+    backup_title_id = title_id;
+    LookForSixtyFpsCheat(title_id);
     const auto gpu_vendor = QtCommon::system->GPU().Renderer().GetDeviceVendor();
     UpdateWindowTitle(title_name, title_version, gpu_vendor);
     running_title_bar->SetGameTitle(display_title);
@@ -3328,6 +3342,12 @@ void MainWindow::OnEmulationStopped() {
     }
     if (bug_report_dialog) {
         bug_report_dialog->StopCapture();
+    }
+    if (backup_title_id != 0) {
+        BackUpSavesOf(std::exchange(backup_title_id, 0), current_game_title);
+    }
+    if (sixty_fps_offer) {
+        QTimer::singleShot(0, this, &MainWindow::OfferSixtyFpsCheat);
     }
     UndoSessionSpeedChanges();
     shutdown_timer.stop();
@@ -5825,6 +5845,254 @@ void MainWindow::OnInstallModPacks() {
         }
     }
     QMessageBox::information(this, tr("Install Mods"), text);
+}
+
+namespace {
+
+// Cheat files are named after the first 8 bytes of the game's build id.
+std::string BuildIdName(const Core::System::CurrentBuildProcessID& build_id) {
+    std::string name;
+    for (std::size_t i = 0; i < 8; ++i) {
+        name += fmt::format("{:02X}", build_id[i]);
+    }
+    return name;
+}
+
+bool SixtyFpsCheatInstalled(u64 title_id, const std::string& build_id) {
+    const auto title_dir =
+        FrontendCommon::DataManager::GetDataDir(FrontendCommon::DataManager::DataDir::Mods) /
+        fmt::format("{:016X}", title_id);
+    std::error_code ec;
+    for (const auto& mod : std::filesystem::directory_iterator(title_dir, ec)) {
+        std::ifstream in(mod.path() / "cheats" / (build_id + ".txt"), std::ios::binary);
+        if (in && FrontendCommon::HasSixtyFpsCheat({std::istreambuf_iterator<char>(in), {}})) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+// Arnix: looks the running game's exact version up in the NX-60FPS-RES-GFX-Cheats database. A
+// match is offered when the game stops, since cheats load when a game starts.
+void MainWindow::LookForSixtyFpsCheat(u64 title_id) {
+    sixty_fps_offer.reset();
+    const std::string build_id = BuildIdName(QtCommon::system->GetApplicationProcessBuildID());
+    const std::string declined = fmt::format("{:016X}:{}", title_id, build_id);
+    if (title_id == 0 || build_id == "0000000000000000" ||
+        config->ArnixValue("sixty_fps_declined").find(declined) != std::string::npos ||
+        SixtyFpsCheatInstalled(title_id, build_id)) {
+        return;
+    }
+    if (sixty_fps_network == nullptr) {
+        sixty_fps_network = new QNetworkAccessManager(this);
+    }
+    QNetworkRequest request(QUrl(QString::fromStdString(fmt::format(
+        "https://raw.githubusercontent.com/ChanseyIsTheBest/NX-60FPS-RES-GFX-Cheats/main/titles/"
+        "{:016X}/cheats/{}.txt",
+        title_id, build_id))));
+    request.setTransferTimeout(10000);
+    QNetworkReply* const reply = sixty_fps_network->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, title_id, build_id] {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            return; // No cheats for this version, or offline
+        }
+        const QByteArray file = reply->readAll();
+        if (FrontendCommon::HasSixtyFpsCheat(file.toStdString())) {
+            LOG_INFO(Frontend, "A 60 FPS cheat exists for {:016X} build {}", title_id, build_id);
+            sixty_fps_offer = SixtyFpsOffer{title_id, build_id, file};
+        }
+    });
+}
+
+void MainWindow::OfferSixtyFpsCheat() {
+    if (!sixty_fps_offer || emulation_running) {
+        return;
+    }
+    const SixtyFpsOffer offer = *std::exchange(sixty_fps_offer, std::nullopt);
+    QMessageBox box(
+        QMessageBox::Question, tr("60 FPS Cheat Available"),
+        tr("A 60 FPS cheat exists for the exact version of the game you just played "
+           "(build %1).\n\nInstall it? It starts with the next launch and can be switched off "
+           "in the game's Properties > Add-ons. Source: NX-60FPS-RES-GFX-Cheats on GitHub.")
+            .arg(QString::fromStdString(offer.build_id)),
+        QMessageBox::Yes | QMessageBox::No, this);
+    if (box.exec() != QMessageBox::Yes) {
+        std::string declined = config->ArnixValue("sixty_fps_declined");
+        declined += fmt::format("{:016X}:{};", offer.title_id, offer.build_id);
+        config->SetArnixValue("sixty_fps_declined", declined);
+        config->SaveAllValues();
+        return;
+    }
+    QTemporaryDir staging;
+    const std::filesystem::path root = staging.path().toStdString();
+    const auto file = root / "titles" / fmt::format("{:016X}", offer.title_id) / "cheats" /
+                      (offer.build_id + ".txt");
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary)
+        .write(offer.cheat_file.constData(), offer.cheat_file.size());
+    const auto result = FrontendCommon::ImportModPackage(
+        root, FrontendCommon::DataManager::GetDataDir(FrontendCommon::DataManager::DataDir::Mods),
+        offer.title_id, "NX-60FPS-RES-GFX-Cheats");
+    FrontendCommon::ApplyImportedAddonStates(result);
+    OnSaveConfig();
+    game_list->RefreshExternalContent();
+    QStringList on;
+    for (const auto& mod : result.mods) {
+        if (mod.enabled) {
+            on << QString::fromStdString(mod.name);
+        }
+    }
+    QMessageBox::information(this, tr("60 FPS Cheat Installed"),
+                             tr("Switched on: %1\n\nOther cheats from the file were added "
+                                "switched off.")
+                                 .arg(on.join(QStringLiteral(", "))));
+}
+
+void MainWindow::OnSaveBackupSettings() {
+    const QString current = QString::fromStdString(config->ArnixValue("save_backup_dir"));
+    if (!current.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, tr("Automatic Save Backup"),
+                        tr("Saves are backed up to:\n%1\n\nArnix copies a game's saves there "
+                           "each time you stop it and keeps the newest 10 copies per game.")
+                            .arg(QDir::toNativeSeparators(current)),
+                        QMessageBox::NoButton, this);
+        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
+        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
+        box.addButton(QMessageBox::Close);
+        box.exec();
+        if (box.clickedButton() == off) {
+            config->SetArnixValue("save_backup_dir", {});
+            config->SaveAllValues();
+            return;
+        }
+        if (box.clickedButton() != change) {
+            return;
+        }
+    }
+    // Google Drive for desktop syncs "My Drive" as a drive letter; start there when it exists.
+    QString start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    for (const QString& drive : {QStringLiteral("G:/My Drive"), QStringLiteral("G:/Drive Saya")}) {
+        if (QDir(drive).exists()) {
+            start = drive;
+            break;
+        }
+    }
+    const QString folder = QFileDialog::getExistingDirectory(
+        this, tr("Folder for save backups (a Google Drive folder keeps them online)"), start);
+    if (folder.isEmpty()) {
+        return;
+    }
+    const QString target = QDir(folder).filePath(QStringLiteral("Arnix Save Backups"));
+    config->SetArnixValue("save_backup_dir", target.toStdString());
+    config->SaveAllValues();
+    QMessageBox::information(this, tr("Automatic Save Backup"),
+                             tr("Saves will be backed up to:\n%1\n\nEach time you stop a game, "
+                                "Arnix copies its saves there and keeps the newest 10 copies.")
+                                 .arg(QDir::toNativeSeparators(target)));
+}
+
+void MainWindow::BackUpSavesOf(u64 title_id, const QString& title) {
+    const std::string backup_dir = config->ArnixValue("save_backup_dir");
+    if (backup_dir.empty()) {
+        return;
+    }
+    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
+    const std::string stamp =
+        QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
+    // Copying runs off the UI thread; the saves are closed once emulation has stopped.
+    (void)QtConcurrent::run([save_root, title_id, name = title.toStdString(),
+                             root = std::filesystem::path{Common::FS::ToU8String(backup_dir)},
+                             stamp] {
+        const auto result = FrontendCommon::BackUpSaves(save_root, title_id, name, root, stamp);
+        if (!result.error.empty()) {
+            LOG_ERROR(Frontend, "Save backup for {:016X} failed: {}", title_id, result.error);
+        } else if (!result.snapshot.empty()) {
+            LOG_INFO(Frontend, "Backed up {} save files of {:016X} to {}", result.files, title_id,
+                     Common::FS::PathToUTF8String(result.snapshot));
+        }
+    });
+}
+
+// Arnix: a laptop on battery or in battery saver runs the CPU far slower, which costs more
+// frame rate than any emulator setting can win back.
+void MainWindow::WarnAboutPowerSaving() {
+#ifdef _WIN32
+    if (power_warning_shown || config->ArnixValue("power_warning") == "off") {
+        return;
+    }
+    SYSTEM_POWER_STATUS power{};
+    if (!GetSystemPowerStatus(&power)) {
+        return;
+    }
+    const bool on_battery = power.ACLineStatus == 0;
+    const bool saver = power.SystemStatusFlag == 1;
+    if (!on_battery && !saver) {
+        return;
+    }
+    power_warning_shown = true;
+    QString text = on_battery ? tr("Your computer is running on battery.")
+                              : tr("Battery saver is on.");
+    text += QStringLiteral(" ") +
+            tr("Windows slows the processor down to save power, so games run noticeably slower.\n\n"
+               "For the best speed: plug in the charger, turn battery saver off, and set "
+               "Settings > System > Power > Power mode to \"Best performance\".");
+    QMessageBox box(QMessageBox::Information, tr("Power Saving"), text, QMessageBox::Ok, this);
+    auto* const never = new QCheckBox(tr("Don't show this again"));
+    box.setCheckBox(never);
+    box.exec();
+    if (never->isChecked()) {
+        config->SetArnixValue("power_warning", "off");
+        config->SaveAllValues();
+    }
+#endif
+}
+
+// Arnix: player 1 still on the default keyboard while a gamepad is plugged in gets that gamepad
+// mapped, once per gamepad, so a later switch back to the keyboard is kept.
+void MainWindow::AutoConfigureGamepad() {
+    if (emulation_running) {
+        return;
+    }
+    auto* const controller =
+        QtCommon::system->HIDCore().GetEmulatedController(Core::HID::NpadIdType::Player1);
+    if (controller == nullptr ||
+        controller->GetButtonParam(Settings::NativeButton::A).Get("engine", "") != "keyboard") {
+        return;
+    }
+    for (const auto& device : input_subsystem->GetInputDevices()) {
+        const std::string engine = device.Get("engine", "");
+        if (engine != "sdl" && engine != "joycon") {
+            continue;
+        }
+        const std::string id = engine + ":" + device.Get("guid", "") + ":" +
+                               std::to_string(device.Get("port", 0));
+        if (config->ArnixValue("gamepad_mapped") == id) {
+            return;
+        }
+        controller->EnableConfiguration();
+        for (const auto& [index, param] : input_subsystem->GetButtonMappingForDevice(device)) {
+            controller->SetButtonParam(index, param);
+        }
+        for (const auto& [index, param] : input_subsystem->GetAnalogMappingForDevice(device)) {
+            controller->SetStickParam(index, param);
+        }
+        for (const auto& [index, param] : input_subsystem->GetMotionMappingForDevice(device)) {
+            controller->SetMotionParam(index, param);
+        }
+        controller->SaveCurrentConfig();
+        controller->DisableConfiguration();
+        config->SetArnixValue("gamepad_mapped", id);
+        config->SaveAllValues();
+        LOG_INFO(Frontend, "Mapped {} to player 1", device.Get("display", "a gamepad"));
+        statusBar()->showMessage(
+            tr("%1 is set up for player 1.")
+                .arg(QString::fromStdString(device.Get("display", "Gamepad"))),
+            8000);
+        return;
+    }
 }
 
 int MainWindow::ApplyAutoPresetForThisPc() {

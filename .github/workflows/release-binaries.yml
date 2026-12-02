@@ -674,6 +674,30 @@ jobs:
             throw "build/release/bin holds FlyHigh model files, which must not ship: $($unshippable.FullName -join ', ')"
           }
 
+      # Arnix: a per-user installer (Start menu and desktop shortcuts, Visual C++ runtime when
+      # missing) for the recommended PGO build. Inno Setup 6 ships on the Windows runner images.
+      - name: Build Windows installer
+        if: matrix.platform == 'windows-x86_64-pgo'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc /Q "/DSourceDir=$PWD\build\release\bin" "/DRepoDir=$PWD" `
+            "/DAppVersion=$env:GITHUB_RUN_NUMBER" "/O$PWD\installer" dist\installer\arnix.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          Get-Item installer\arnix-setup-windows-x86_64.exe
+
+      - name: Upload Windows installer
+        if: matrix.platform == 'windows-x86_64-pgo'
+        uses: actions/upload-artifact@v7
+        with:
+          name: lichii-windows-x86_64-setup-${{ github.sha }}
+          path: installer/arnix-setup-windows-x86_64.exe
+          if-no-files-found: error
+          retention-days: 7
+
       # A self-contained app bundle: macdeployqt copies Qt and every other Homebrew library both
       # programs load into the bundle, then the leftover Homebrew and build-tree search paths are
       # removed so a machine with Homebrew still uses the bundled copies. Ad-hoc signed, not
@@ -825,6 +849,8 @@ jobs:
               for file in "$artifact"*.AppImage "$artifact"*.tar.gz; do
                 cp "$file" "dist/$(strip_sha "$(basename "$file")")"
               done
+            elif compgen -G "${artifact}arnix-setup-*.exe" > /dev/null; then
+              cp "${artifact}"arnix-setup-*.exe dist/
             elif compgen -G "$artifact*.zip" > /dev/null; then
               for file in "$artifact"*.zip "$artifact"*.dmg; do
                 [[ -e "$file" ]] && cp "$file" "dist/$(strip_sha "$(basename "$file")")"
@@ -896,6 +922,7 @@ jobs:
           Windows packages are in-place zip files: extract and run \`lichii.exe\`, or \`eden-cli.exe\` from a terminal.
 
           $({
+            row "Installer" "$(link "Arnix setup" arnix-setup-windows-x86_64.exe)" "" "Recommended: installs the PGO build with Start menu and desktop shortcuts"
             row "amd64 / x86_64" "$(link zip lichii-windows-x86_64.zip)" "$(link "PGO zip" lichii-windows-x86_64-pgo.zip)" "Both built with clang-cl and ThinLTO; the PGO zip adds a profile trained on Ocarina of Time"
           } | table)
 
