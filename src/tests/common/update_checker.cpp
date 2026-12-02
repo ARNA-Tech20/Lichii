@@ -93,13 +93,13 @@ TEST_CASE("Lichii selects only the matching platform and PGO variant", "[updater
           "macos-arm64.zip", "linux-x86_64.AppImage", "linux-x86_64-pgo.AppImage",
           "linux-aarch64.AppImage", "linux-aarch64-pgo.AppImage"}) {
         release.assets.push_back(
-            DownloadBase() + "build-71/lichii-" +
+            DownloadBase() + "build-71/arnix-" +
             std::string{name});
     }
     const auto selected = release.GetPlatformAssets(platform);
     REQUIRE(selected.size() == 1);
     CHECK(selected[0].filename ==
-          "lichii-" + platform + (platform.starts_with("linux-") ? ".AppImage" : ".zip"));
+          "arnix-" + platform + (platform.starts_with("linux-") ? ".AppImage" : ".zip"));
     CHECK(selected[0].url == "https://github.com");
     CHECK(selected[0].path ==
           "/" + std::string(Common::g_build_auto_update_repo) + "/releases/download/build-71/" +

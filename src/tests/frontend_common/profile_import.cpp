@@ -123,11 +123,11 @@ TEST_CASE("CLI-first configuration is blocked and portable user stays untouched"
     setenv("XDG_CONFIG_HOME", (fixture.root / "config").c_str(), 1);
     setenv("XDG_CACHE_HOME", (fixture.root / "cache").c_str(), 1);
     fs::create_directories(fixture.root / "data/eden");
-    fs::create_directories(fixture.root / "config/lichii");
+    fs::create_directories(fixture.root / "config/arnix");
     Common::FS::SetAppDirectory("");
     CHECK(NeedsLegacyProfileImport());
     CHECK_THROWS(CheckLegacyProfileBeforeConfig());
-    CHECK(fs::is_empty(fixture.root / "config/lichii"));
+    CHECK(fs::is_empty(fixture.root / "config/arnix"));
     Migration::MarkFresh(ProfileImportStateDirectory());
     CHECK_FALSE(NeedsLegacyProfileImport());
     CHECK_NOTHROW(CheckLegacyProfileBeforeConfig());
