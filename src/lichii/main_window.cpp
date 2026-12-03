@@ -126,6 +126,7 @@
 #include <QFileSystemWatcher>
 #include <QLineEdit>
 #include <QDateTime>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QNetworkRequest>
 #include <QNetworkReply>
@@ -147,6 +148,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QScreen>
+#include <QSaveFile>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalBlocker>
@@ -907,6 +909,7 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     updates_poll->start(10 * 60 * 1000);
     WatchUpdatesFolder();
     QTimer::singleShot(8000, this, [this] { AutoInstallUpdates(false); });
+    QTimer::singleShot(4000, this, &MainWindow::PullSharedSettings);
 }
 
 MainWindow::~MainWindow() {
@@ -6133,6 +6136,11 @@ void MainWindow::OnSaveSyncSettings() {
     QDir().mkpath(target);
     config->SetArnixValue("sync_dir", target.toStdString());
     config->SaveAllValues();
+    // Take what the phone shared, or share this PC's settings when there is nothing yet.
+    PullSharedSettings();
+    if (!QFile::exists(target + QStringLiteral("/settings.txt"))) {
+        MarkSharedSettingsChanged();
+    }
     QMessageBox::information(this, tr("Save Sync"),
                              tr("Saves sync through:\n%1\n\nOn the phone, pick the same "
                                 "\"Arnix Sync\" folder in Arnix's settings.")
@@ -6232,6 +6240,7 @@ void MainWindow::OnLookAndColour() {
     ArnixLook::LookDialog dialog(*config, title_id, current_game_title, this);
     if (dialog.exec() == QDialog::Accepted) {
         config->SaveAllValues();
+        MarkSharedSettingsChanged();
     }
     UpdatePostShaderText();
     UpdateInGameGraphicsSummary();
@@ -6442,6 +6451,71 @@ void MainWindow::AutoInstallUpdates(bool report) {
     }));
 }
 
+// Arnix: settings.txt in the Save Sync folder keeps the SteamGridDB key and the colours the same
+// on the PC and the phone. Whichever side changed last wins, as a whole file.
+void MainWindow::PullSharedSettings() {
+    const QString dir = QString::fromStdString(config->ArnixValue("sync_dir"));
+    QFile file(dir + QStringLiteral("/settings.txt"));
+    if (dir.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return;
+    }
+    std::map<std::string, std::string> values;
+    for (const QString& line : QString::fromUtf8(file.readAll()).split(u'\n')) {
+        const qsizetype at = line.indexOf(u'=');
+        if (at > 0) {
+            values[line.left(at).trimmed().toStdString()] = line.mid(at + 1).trimmed().toStdString();
+        }
+    }
+    const u64 updated = std::strtoull(values["updated"].c_str(), nullptr, 10);
+    const u64 local = std::strtoull(config->ArnixValue("shared_updated").c_str(), nullptr, 10);
+    if (updated <= local) {
+        return;
+    }
+    LOG_INFO(Frontend, "Taking the shared settings from the Save Sync folder");
+    const bool new_key = values["steamgriddb_key"] != UISettings::values.steamgriddb_api_key.GetValue();
+    UISettings::values.steamgriddb_api_key.SetValue(values["steamgriddb_key"]);
+#ifdef HAS_RESHADE
+    std::map<std::string, std::string> colours;
+    for (const auto& [key, value] : values) {
+        if (key.starts_with("colour")) {
+            colours.emplace(key, value);
+        }
+    }
+    ArnixLook::ReplaceColours(*config, colours);
+#endif
+    config->SetArnixValue("shared_updated", std::to_string(updated));
+    config->SaveAllValues();
+    if (new_key) {
+        game_list->QueueArtworkLookups();
+    }
+}
+
+void MainWindow::MarkSharedSettingsChanged() {
+    config->SetArnixValue("shared_updated",
+                          std::to_string(QDateTime::currentMSecsSinceEpoch()));
+    config->SaveAllValues();
+    const QString dir = QString::fromStdString(config->ArnixValue("sync_dir"));
+    if (dir.isEmpty() || !QDir().mkpath(dir)) {
+        return;
+    }
+    QStringList lines{QStringLiteral("updated=%1")
+                          .arg(QString::fromStdString(config->ArnixValue("shared_updated")))};
+    if (const auto& key = UISettings::values.steamgriddb_api_key.GetValue(); !key.empty()) {
+        lines << QStringLiteral("steamgriddb_key=%1").arg(QString::fromStdString(key));
+    }
+#ifdef HAS_RESHADE
+    for (const auto& [key, value] : ArnixLook::AllColours(*config)) {
+        lines << QStringLiteral("%1=%2").arg(QString::fromStdString(key),
+                                             QString::fromStdString(value));
+    }
+#endif
+    QSaveFile file(dir + QStringLiteral("/settings.txt"));
+    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        file.write((lines.join(u'\n') + u'\n').toUtf8());
+        file.commit();
+    }
+}
+
 void MainWindow::OfferCoverSetup(bool asked) {
     if (!asked && (!UISettings::values.steamgriddb_api_key.GetValue().empty() ||
                    config->ArnixValue("cover_setup") == "declined")) {
@@ -6490,6 +6564,7 @@ void MainWindow::OfferCoverSetup(bool asked) {
     }
     UISettings::values.steamgriddb_api_key.SetValue(key->text().trimmed().toStdString());
     config->SaveAllValues();
+    MarkSharedSettingsChanged();
     game_list->QueueArtworkLookups();
 }
 

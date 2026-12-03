@@ -81,7 +81,7 @@ object ArnixSaveSync {
     }
 
     /** The picked folder itself when it is "Arnix Sync", else an "Arnix Sync" folder inside it. */
-    private fun sharedFolder(context: Context, tree: Uri): DocumentFile? {
+    internal fun sharedFolder(context: Context, tree: Uri): DocumentFile? {
         val root = DocumentFile.fromTreeUri(context, tree) ?: return null
         if (root.name == FOLDER_NAME) return root
         return root.findFile(FOLDER_NAME) ?: root.createDirectory(FOLDER_NAME)

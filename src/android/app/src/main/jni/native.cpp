@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <codecvt>
 #include <cstdio>
@@ -87,6 +88,8 @@ extern "C" {
 #include "frontend_common/config.h"
 #include "frontend_common/firmware_manager.h"
 #include "frontend_common/save_sync.h"
+#include "frontend_common/data_manager.h"
+#include "frontend_common/mod_import.h"
 #ifdef ENABLE_UPDATE_CHECKER
 #include "frontend_common/update_checker.h"
 #endif
@@ -2440,6 +2443,42 @@ jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncSave(JNIEnv* env,
         Sync::WriteLocalState(state_dir, title_id, *synced);
     }
     return reply(synced ? code : 0, device, updated, "");
+}
+
+// Arnix: installs an extracted mod or cheat pack (Atmosphère or emulator layout) for the games
+// in program_ids ("id,id,...", decimal; empty installs for every game in the pack). Returns
+// "<installed>|<games>|<switched on>" then one skipped reason per line.
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixImportMods(JNIEnv* env, jobject obj,
+                                                                      jstring j_root,
+                                                                      jstring j_name,
+                                                                      jstring j_program_ids) {
+    const std::string root = Common::Android::GetJString(env, j_root);
+    const std::string name = Common::Android::GetJString(env, j_name);
+    std::set<u64> titles;
+    std::vector<std::string> parts;
+    Common::SplitString(Common::Android::GetJString(env, j_program_ids), ',', parts);
+    for (const auto& part : parts) {
+        if (const u64 id = std::strtoull(part.c_str(), nullptr, 10); id != 0) {
+            titles.insert(id);
+        }
+    }
+    const auto wanted = [&](u64 id) { return titles.empty() || titles.contains(id); };
+    const auto mods_root =
+        FrontendCommon::DataManager::GetDataDir(FrontendCommon::DataManager::DataDir::Mods);
+    const auto result = FrontendCommon::ImportModPackage(
+        std::filesystem::path{std::u8string(root.begin(), root.end())}, mods_root, 0, name, wanted);
+    FrontendCommon::ApplyImportedAddonStates(result);
+    std::set<u64> games;
+    size_t switched_on = 0;
+    for (const auto& mod : result.mods) {
+        games.insert(mod.title_id);
+        switched_on += mod.enabled ? 1 : 0;
+    }
+    std::string reply = fmt::format("{}|{}|{}", result.mods.size(), games.size(), switched_on);
+    for (const auto& reason : result.skipped) {
+        reply += "\n" + reason;
+    }
+    return Common::Android::ToJString(env, reply);
 }
 
 } // extern "C"

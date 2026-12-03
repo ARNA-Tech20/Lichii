@@ -42,6 +42,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -68,6 +69,8 @@ android {
         targetSdk = 36
         versionName = getGitVersion()
         versionCode = autoVersion
+        // Arnix: the release number (build-N) the APK belongs to, for the update check.
+        buildConfigField("int", "ARNIX_BUILD", (System.getenv("ARNIX_BUILD") ?: "0").toIntOrNull()?.toString() ?: "0")
 
         externalNativeBuild {
             cmake {

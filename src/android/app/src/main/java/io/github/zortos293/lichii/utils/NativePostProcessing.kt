@@ -79,6 +79,9 @@ object NativePostProcessing {
 
     external fun getShaderDirectory(): String
 
+    /** Arnix: colour after the effects (not stored in settings); neutral values remove it. */
+    external fun setArnixColour(brightness: Float, contrast: Float, saturation: Float, gamma: Float)
+
     data class Uniform(
         val name: String,
         val label: String,

@@ -27,9 +27,11 @@ object ArnixCovers {
 
     fun apiKey(): String = prefs().getString(KEY_API, "") ?: ""
 
-    fun setApiKey(key: String) {
+    fun setApiKey(key: String, share: Boolean = true) {
+        if (key.trim() == apiKey()) return
         prefs().edit().putString(KEY_API, key.trim()).apply()
         attempted.clear()
+        if (share) ArnixSharedSettings.markChanged()
     }
 
     fun declined(): Boolean = prefs().getBoolean(KEY_DECLINED, false)

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
+#include <sstream>
 #include <vector>
 
 #include <QButtonGroup>
@@ -165,8 +167,61 @@ Colour ColourFor(QtConfig& config, u64 title_id) {
     return Colour::Parse(config.ArnixValue(ColourKey(0)));
 }
 
+namespace {
+
+// The settings file has no way to list keys, so the colour keys in use are kept in one value.
+std::vector<std::string> ColourKeys(QtConfig& config) {
+    std::vector<std::string> keys;
+    std::istringstream in(config.ArnixValue("colour_keys"));
+    for (std::string key; in >> key;) {
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+void SetColourValue(QtConfig& config, const std::string& key, const std::string& value) {
+    config.SetArnixValue(key, value);
+    auto keys = ColourKeys(config);
+    const bool listed = std::ranges::find(keys, key) != keys.end();
+    if (value.empty() && listed) {
+        std::erase(keys, key);
+    } else if (!value.empty() && !listed) {
+        keys.push_back(key);
+    } else {
+        return;
+    }
+    std::string joined;
+    for (const auto& k : keys) {
+        joined += (joined.empty() ? "" : " ") + k;
+    }
+    config.SetArnixValue("colour_keys", joined);
+}
+
+} // Anonymous namespace
+
 void SaveColour(QtConfig& config, u64 title_id, const Colour& colour) {
-    config.SetArnixValue(ColourKey(title_id), colour.Serialize());
+    SetColourValue(config, ColourKey(title_id), colour.Serialize());
+}
+
+std::map<std::string, std::string> AllColours(QtConfig& config) {
+    std::map<std::string, std::string> colours;
+    for (const auto& key : ColourKeys(config)) {
+        if (const std::string value = config.ArnixValue(key); !value.empty()) {
+            colours.emplace(key, value);
+        }
+    }
+    return colours;
+}
+
+void ReplaceColours(QtConfig& config, const std::map<std::string, std::string>& colours) {
+    for (const auto& key : ColourKeys(config)) {
+        if (!colours.contains(key)) {
+            SetColourValue(config, key, {});
+        }
+    }
+    for (const auto& [key, value] : colours) {
+        SetColourValue(config, key, value);
+    }
 }
 
 bool HasOwnColour(QtConfig& config, u64 title_id) {
@@ -175,7 +230,7 @@ bool HasOwnColour(QtConfig& config, u64 title_id) {
 
 void ClearOwnColour(QtConfig& config, u64 title_id) {
     if (title_id != 0) {
-        config.SetArnixValue(ColourKey(title_id), {});
+        SetColourValue(config, ColourKey(title_id), {});
     }
 }
 

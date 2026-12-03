@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <string>
 
 #include <QDialog>
@@ -55,6 +56,11 @@ void SaveColour(QtConfig& config, u64 title_id, const Colour& colour);
 /// Whether the game has its own colour rather than the one for all games.
 bool HasOwnColour(QtConfig& config, u64 title_id);
 void ClearOwnColour(QtConfig& config, u64 title_id);
+
+/// Every saved colour by key ("colour", "colour_<id>"), for the settings shared with Android.
+std::map<std::string, std::string> AllColours(QtConfig& config);
+/// Replaces every saved colour with these.
+void ReplaceColours(QtConfig& config, const std::map<std::string, std::string>& colours);
 
 /// Look & Colour: picks a look and sets the colour live while a game runs.
 class LookDialog final : public QDialog {

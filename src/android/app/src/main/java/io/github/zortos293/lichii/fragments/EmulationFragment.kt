@@ -64,6 +64,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.zortos293.lichii.utils.ArnixLook
 import io.github.zortos293.lichii.utils.ArnixSaveSync
 import io.github.zortos293.lichii.HomeNavigationDirections
 import io.github.zortos293.lichii.NativeLibrary
@@ -1234,6 +1235,30 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                 IntSetting.RENDERER_ANTI_ALIASING,
                 R.array.rendererAntiAliasingNames,
                 R.array.rendererAntiAliasingValues
+            )
+
+            // Arnix: one-tap looks and per game colour, as on the PC.
+            container.addView(
+                com.google.android.material.button.MaterialButton(
+                    requireContext(),
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = getString(
+                        R.string.arnix_look_button,
+                        getString(ArnixLook.current().label)
+                    )
+                    isAllCaps = false
+                    setOnClickListener {
+                        ArnixLook.showDialog(
+                            requireContext(),
+                            game?.programIdHex,
+                            game?.title ?: "",
+                            { action -> editPostProcessing(action) },
+                            { addQuickSettings() }
+                        )
+                    }
+                }
             )
 
             quickSettings.addPostProcessing(container) {
@@ -2442,7 +2467,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                         // Arnix: take the newer save from Google Drive before booting and send
                         // this phone's save back once the game has stopped.
                         ArnixSaveSync.beforeGame(activityProvider(), programId)
+                        ArnixLook.applyColour(
+                            ArnixLook.colourFor(
+                                programId.toULongOrNull()?.let { "%016X".format(it.toLong()) }
+                            )
+                        )
                         NativeLibrary.run(gamePath, programIndex, true)
+                        ArnixLook.applyColour(ArnixLook.Colour())
                         ArnixSaveSync.afterGame(activityProvider(), programId)
                     }, "NativeEmulation")
                     emulationThread.start()

@@ -69,6 +69,8 @@ jobs:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Called by release-binaries, the run number is the release's build-N.
+          ARNIX_BUILD: ${{ github.workflow == 'release-binaries' && github.run_number || '0' }}
           CCACHE: "true"
           CPM_SOURCE_CACHE: ~/.cache/cpm
         run: |

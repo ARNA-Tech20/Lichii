@@ -191,6 +191,13 @@ object NativeLibrary {
      * Returns "<code>|<device>|<updated ms>|<message>": code 0 nothing to do, 1 uploaded,
      * 2 downloaded, 3 conflict (ask the user, then call again with choice 1 or 2), -1 error.
      */
+    /**
+     * Arnix: installs an extracted mod or cheat pack for the games in programIds (decimal, comma
+     * separated; empty = every game in the pack). Returns "<installed>|<games>|<switched on>" and
+     * then one line per part that was not installed.
+     */
+    external fun arnixImportMods(root: String, name: String, programIds: String): String
+
     external fun arnixSyncSave(
         syncRoot: String,
         programId: String,

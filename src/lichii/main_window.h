@@ -440,6 +440,9 @@ private slots:
     void AutoInstallUpdates(bool report);
     /// Arnix: asks for a SteamGridDB key once, or whenever asked from the Tools menu.
     void OfferCoverSetup(bool asked);
+    void PullSharedSettings();
+    /// Arnix: stamps the shared settings now and writes them to the Save Sync folder.
+    void MarkSharedSettingsChanged();
 #ifdef HAS_RESHADE
     void OnLookAndColour();
 #endif

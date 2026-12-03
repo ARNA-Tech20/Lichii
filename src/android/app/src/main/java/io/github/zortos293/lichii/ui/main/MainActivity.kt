@@ -3,6 +3,8 @@
 
 package io.github.zortos293.lichii.ui.main
 
+import io.github.zortos293.lichii.utils.ArnixSharedSettings
+import io.github.zortos293.lichii.utils.ArnixAppUpdate
 import io.github.zortos293.lichii.utils.ArnixUpdates
 import android.content.Intent
 import android.content.Context
@@ -351,6 +353,9 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
         applyFullscreenPreference()
+        // Arnix: newer Arnix APK, and settings the PC changed.
+        ArnixAppUpdate.check(this, report = false)
+        CoroutineScope(Dispatchers.IO).launch { ArnixSharedSettings.pull(applicationContext) }
         // Arnix: install updates and DLC from the chosen folder, at most every 5 minutes.
         if (ArnixUpdates.treeUri(this) != null && ArnixUpdates.due(this, 5 * 60 * 1000L)) {
             checkArnixUpdates(report = false)

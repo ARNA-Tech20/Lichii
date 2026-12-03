@@ -3,6 +3,13 @@
 
 package io.github.zortos293.lichii.fragments
 
+import io.github.zortos293.lichii.utils.ArnixSharedSettings
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import io.github.zortos293.lichii.utils.ArnixAppUpdate
+import io.github.zortos293.lichii.utils.ArnixMods
 import io.github.zortos293.lichii.model.GamesViewModel
 import android.net.Uri
 import android.text.InputType
@@ -71,6 +78,40 @@ class HomeSettingsFragment : Fragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
+    }
+
+    private val pickModPacks =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            val context = requireContext().applicationContext
+            val ids = gamesViewModel.games.value.map { it.programId }
+            Toast.makeText(requireContext(), R.string.arnix_mods_installing, Toast.LENGTH_SHORT).show()
+            CoroutineScope(Dispatchers.IO).launch {
+                val summary = ArnixMods.install(context, uris, ids)
+                withContext(Dispatchers.Main) {
+                    if (!isAdded) return@withContext
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.arnix_mods_title)
+                        .setMessage(summary)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
+
+    private fun showUpdateChannel() {
+        val test = ArnixAppUpdate.testChannel(requireContext())
+        val choices = arrayOf(getString(R.string.arnix_channel_stable), getString(R.string.arnix_channel_test))
+        var chosen = if (test) 1 else 0
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.arnix_channel_title)
+            .setSingleChoiceItems(choices, chosen) { _, which -> chosen = which }
+            .setPositiveButton(R.string.arnix_updates_check) { _, _ ->
+                ArnixAppUpdate.setTestChannel(requireContext(), chosen == 1)
+                ArnixAppUpdate.check(requireActivity(), report = true)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private val pickUpdatesFolder =
@@ -144,6 +185,8 @@ class HomeSettingsFragment : Fragment() {
             if (uri != null) {
                 ArnixSaveSync.setTreeUri(requireContext(), uri)
                 Toast.makeText(requireContext(), R.string.arnix_sync_on, Toast.LENGTH_LONG).show()
+                val context = requireContext().applicationContext
+                CoroutineScope(Dispatchers.IO).launch { ArnixSharedSettings.pull(context) }
             }
         }
 
@@ -172,6 +215,22 @@ class HomeSettingsFragment : Fragment() {
                     R.string.arnix_updates_description,
                     R.drawable.ic_folder_open,
                     { showUpdatesFolder() }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_mods_title,
+                    R.string.arnix_mods_description,
+                    R.drawable.ic_folder_open,
+                    { pickModPacks.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_channel_title,
+                    R.string.arnix_channel_description,
+                    R.drawable.ic_system_update_alt,
+                    { showUpdateChannel() }
                 )
             )
             add(

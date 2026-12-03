@@ -4,6 +4,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <jni.h>
 #include <nlohmann/json.hpp>
@@ -345,6 +346,26 @@ jstring Java_io_github_zortos293_lichii_utils_NativePostProcessing_getPresetDire
 #else
     return Common::Android::ToJString(env, "");
 #endif
+}
+
+// Arnix: brightness, contrast, saturation and gamma after the effects, never stored in settings.
+void Java_io_github_zortos293_lichii_utils_NativePostProcessing_setArnixColour(
+    JNIEnv* env, jobject obj, jfloat brightness, jfloat contrast, jfloat saturation,
+    jfloat gamma) {
+    std::vector<VideoCore::FxChainEntry> extra;
+    const auto near = [](float a, float b) { return a - b < 0.005f && b - a < 0.005f; };
+    if (!(near(brightness, 0.0f) && near(contrast, 1.0f) && near(saturation, 1.0f) &&
+          near(gamma, 1.0f))) {
+        VideoCore::FxChainEntry entry;
+        entry.file = "ArnixColor.fx";
+        entry.technique = "ArnixColor";
+        entry.values["Brightness"] = {brightness, 0, 0, 0};
+        entry.values["Contrast"] = {contrast, 0, 0, 0};
+        entry.values["Saturation"] = {saturation, 0, 0, 0};
+        entry.values["Gamma"] = {gamma, 0, 0, 0};
+        extra.push_back(std::move(entry));
+    }
+    VideoCore::FxChain::Instance().SetExtraEntries(std::move(extra));
 }
 
 } // extern "C"
