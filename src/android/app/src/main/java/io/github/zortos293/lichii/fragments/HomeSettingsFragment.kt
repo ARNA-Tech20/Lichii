@@ -3,6 +3,14 @@
 
 package io.github.zortos293.lichii.fragments
 
+import io.github.zortos293.lichii.model.GamesViewModel
+import android.net.Uri
+import android.text.InputType
+import android.widget.FrameLayout
+import android.widget.EditText
+import io.github.zortos293.lichii.utils.GameIconUtils
+import io.github.zortos293.lichii.utils.ArnixCovers
+import io.github.zortos293.lichii.utils.ArnixUpdates
 import io.github.zortos293.lichii.utils.ArnixSaveSync
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,10 +66,77 @@ class HomeSettingsFragment : Fragment() {
 
     private val homeViewModel: HomeViewModel by activityViewModels()
     private val driverViewModel: DriverViewModel by activityViewModels()
+    private val gamesViewModel: GamesViewModel by activityViewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
+    }
+
+    private val pickUpdatesFolder =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                ArnixUpdates.setTreeUri(requireContext(), uri)
+                mainActivity.checkArnixUpdates(report = true)
+            }
+        }
+
+    private fun showUpdatesFolder() {
+        val current = ArnixUpdates.treeUri(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.arnix_updates_title)
+            .setMessage(
+                if (current == null) {
+                    getString(R.string.arnix_updates_help)
+                } else {
+                    getString(R.string.arnix_updates_current, current.lastPathSegment) +
+                        "\n\n" + getString(R.string.arnix_updates_help)
+                }
+            )
+            .setPositiveButton(R.string.arnix_sync_choose) { _, _ -> pickUpdatesFolder.launch(null) }
+            .apply {
+                if (current != null) {
+                    setNeutralButton(R.string.arnix_updates_check) { _, _ ->
+                        mainActivity.checkArnixUpdates(report = true)
+                    }
+                    setNegativeButton(R.string.arnix_sync_turn_off) { _, _ ->
+                        ArnixUpdates.setTreeUri(requireContext(), null)
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showCoverSetup() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.arnix_covers_key_hint)
+            setText(ArnixCovers.apiKey())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        val box = FrameLayout(requireContext()).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.arnix_covers_title)
+            .setMessage(R.string.arnix_covers_help)
+            .setView(box)
+            .setPositiveButton(R.string.arnix_covers_save) { _, _ ->
+                ArnixCovers.setApiKey(input.text.toString())
+                GameIconUtils.clearCache()
+                gamesViewModel.reloadGames(false)
+            }
+            .setNeutralButton(R.string.arnix_covers_open_site) { _, _ ->
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://www.steamgriddb.com/profile/preferences/api")
+                    )
+                )
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private val pickSyncFolder =
@@ -91,6 +166,22 @@ class HomeSettingsFragment : Fragment() {
         binding.toolbarHomeSettings.title = getString(R.string.preferences_settings)
 
         val optionsList: MutableList<HomeSetting> = mutableListOf<HomeSetting>().apply {
+            add(
+                HomeSetting(
+                    R.string.arnix_updates_title,
+                    R.string.arnix_updates_description,
+                    R.drawable.ic_folder_open,
+                    { showUpdatesFolder() }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_covers_title,
+                    R.string.arnix_covers_description,
+                    R.drawable.ic_palette,
+                    { showCoverSetup() }
+                )
+            )
             add(
                 HomeSetting(
                     R.string.arnix_sync_title,

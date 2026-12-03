@@ -1902,4 +1902,24 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_sync_keep_phone">Keep this phone\'s</string>
     <string name="arnix_sync_use_other">Use %1$s\'s</string>
     <string name="arnix_sync_later">Decide later</string>
+    <!-- Arnix updates folder and covers -->
+    <string name="arnix_updates_title">Updates &amp; DLC Folder</string>
+    <string name="arnix_updates_description">Install updates and DLC from a folder by themselves</string>
+    <string name="arnix_updates_help">Choose a folder for updates and DLC you dumped from your own Switch: phone storage, an SD card, a USB drive, or a cloud app that shows its folders here. Arnix installs every .nsp and .nsz put there when you open the app (at most every 5 minutes). Each file is installed once and a newer update replaces the older one. Base games are left alone: keep those in a game folder.</string>
+    <string name="arnix_updates_current">Installing from: %1$s</string>
+    <string name="arnix_updates_check">Check now</string>
+    <string name="arnix_updates_busy">A game is running or a check is already going. Try again in a moment.</string>
+    <string name="arnix_updates_unreachable">The updates folder can\'t be opened. Choose it again, or check that the drive or app is available.</string>
+    <string name="arnix_updates_failed">Could not install (check your keys, or the file may be damaged): %1$s</string>
+    <string name="arnix_updates_base">Skipped base games (put these in a game folder): %1$s</string>
+    <plurals name="arnix_updates_installed">
+        <item quantity="one">%d update or DLC installed</item>
+        <item quantity="other">%d updates or DLC installed</item>
+    </plurals>
+    <string name="arnix_covers_title">Game Covers</string>
+    <string name="arnix_covers_description">Covers from SteamGridDB for games without a picture</string>
+    <string name="arnix_covers_help">Arnix can download covers from SteamGridDB, a free community site, for games whose file has no picture.\n\n1. Tap Open SteamGridDB and sign in (free).\n2. Copy your API key from Preferences, API.\n3. Paste it below and save.</string>
+    <string name="arnix_covers_key_hint">SteamGridDB API key</string>
+    <string name="arnix_covers_save">Save</string>
+    <string name="arnix_covers_open_site">Open SteamGridDB</string>
 </resources>

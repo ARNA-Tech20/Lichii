@@ -3,6 +3,7 @@
 
 package io.github.zortos293.lichii.ui.main
 
+import io.github.zortos293.lichii.utils.ArnixUpdates
 import android.content.Intent
 import android.content.Context
 import android.net.Uri
@@ -350,6 +351,59 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
         applyFullscreenPreference()
+        // Arnix: install updates and DLC from the chosen folder, at most every 5 minutes.
+        if (ArnixUpdates.treeUri(this) != null && ArnixUpdates.due(this, 5 * 60 * 1000L)) {
+            checkArnixUpdates(report = false)
+        }
+    }
+
+    /** Arnix: installs new updates and DLC from the updates folder; report shows every outcome. */
+    fun checkArnixUpdates(report: Boolean) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val outcome = ArnixUpdates.installNew(applicationContext)
+            withContext(Dispatchers.Main) {
+                if (outcome == null) {
+                    if (report) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.arnix_updates_busy,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    return@withContext
+                }
+                if (outcome.installed > 0) {
+                    gamesViewModel.reloadGames(false)
+                    addonViewModel.refreshAddons(force = true)
+                }
+                val lines = mutableListOf<String>()
+                if (outcome.unreachable) {
+                    lines += getString(R.string.arnix_updates_unreachable)
+                } else if (outcome.installed > 0 || report) {
+                    lines += resources.getQuantityString(
+                        R.plurals.arnix_updates_installed,
+                        outcome.installed,
+                        outcome.installed
+                    )
+                }
+                if (outcome.failed.isNotEmpty()) {
+                    lines += getString(R.string.arnix_updates_failed, outcome.failed.joinToString(", "))
+                }
+                if (outcome.baseGames.isNotEmpty()) {
+                    lines += getString(R.string.arnix_updates_base, outcome.baseGames.joinToString(", "))
+                }
+                if (lines.isEmpty()) return@withContext
+                if (report || outcome.failed.isNotEmpty() || outcome.baseGames.isNotEmpty()) {
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.arnix_updates_title)
+                        .setMessage(lines.joinToString("\n\n"))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                } else {
+                    Toast.makeText(this@MainActivity, lines.first(), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

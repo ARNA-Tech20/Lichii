@@ -49,7 +49,11 @@ class GameIconFetcher(
     }
 
     private fun decodeGameIcon(game: Game): Bitmap? {
-        val data = GameMetadata.getIcon(game.path)
+        var data = GameMetadata.getIcon(game.path)
+        // Arnix: a SteamGridDB cover for games whose file has no picture.
+        if (data.isEmpty()) {
+            data = ArnixCovers.cover(game) ?: data
+        }
         gameIconHashes[game.iconCacheKey()] = data.contentHashCode()
         return BitmapFactory.decodeByteArray(
             data,
@@ -103,6 +107,11 @@ object GameIconUtils {
             )
             .build()
         imageLoader.enqueue(request)
+    }
+
+    /** Arnix: forget every loaded icon, so covers found after a new key show up. */
+    fun clearCache() {
+        imageLoader.memoryCache?.clear()
     }
 
     fun refreshGameIcon(game: Game) {
