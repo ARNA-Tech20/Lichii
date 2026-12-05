@@ -275,7 +275,13 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     if (type == Settings::FrameGenType::Lsfg && !shaders) {
         shaders.emplace(device);
     }
-    unavailable = type == Settings::FrameGenType::Lsfg && !shaders->IsValid();
+    // Arnix: LSFG that can't run here gives way to Optical Flow, which needs nothing extra.
+    const bool lsfg_blocked = Settings::values.frame_gen.GetValue() &&
+                              type == Settings::FrameGenType::Lsfg && !shaders->IsValid();
+    if (lsfg_blocked) {
+        type = Settings::FrameGenType::OpticalFlow;
+    }
+    unavailable = false;
     const bool use_flyhigh = type == Settings::FrameGenType::FlyHigh;
 
     const bool nvidia_frame_gen = type == Settings::FrameGenType::NvidiaDlssG;
@@ -322,7 +328,9 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
         }
     }
     SetState(flyhigh_blocked ? VideoCore::FrameGenState::MissingFlyHigh
-                             : VideoCore::FrameGenState::Running, format);
+             : lsfg_blocked  ? VideoCore::FrameGenState::LsfgFallback
+                             : VideoCore::FrameGenState::Running,
+             format);
 
     const u64 count = frame_count++;
     last_count = count;
@@ -434,6 +442,13 @@ void FrameGen::SetState(VideoCore::FrameGenState new_state, VkFormat format) {
         LOG_WARNING(Render_Vulkan,
                     "Frame generation is on but not running: this GPU lacks Vulkan features LSFG "
                     "needs. Optical flow may still work");
+        break;
+    case VideoCore::FrameGenState::LsfgFallback:
+        LOG_WARNING(Render_Vulkan, "Frame generation: LSFG can't run here ({}); using {}",
+                    shaders && shaders->IsDeviceSupported()
+                        ? "Lossless.dll is missing from the lossless folder"
+                        : "the GPU lacks the Vulkan features it needs",
+                    ModeText(Settings::FrameGenType::OpticalFlow));
         break;
     default:
         break;

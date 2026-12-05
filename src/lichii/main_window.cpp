@@ -6846,6 +6846,24 @@ int MainWindow::ApplyAutoPresetForThisPc() {
     Settings::values.scaling_filter.SetValue(preset.filter);
     Settings::values.anti_aliasing.SetValue(preset.anti_aliasing);
     Settings::values.frame_gen.SetValue(preset.frame_generation);
+    // Arnix: on AMD and NVIDIA GPUs (handhelds such as OneXPlayer and ROG Ally included), use
+    // AMD FSR 3 to upscale and turn frame generation on. NVIDIA tries DLSS Frame Generation,
+    // which gives way to Arnix Optical Flow where it can't run; AMD uses Optical Flow.
+    if (record != nullptr) {
+        const QString name = QString::fromStdString(record->name);
+        const bool nvidia = name.contains(QStringLiteral("NVIDIA"), Qt::CaseInsensitive) ||
+                            name.contains(QStringLiteral("GeForce"), Qt::CaseInsensitive);
+        const bool amd = name.contains(QStringLiteral("AMD"), Qt::CaseInsensitive) ||
+                         name.contains(QStringLiteral("Radeon"), Qt::CaseInsensitive);
+        if (amd || nvidia) {
+            if (preset.filter != Settings::ScalingFilter::Fsr) {
+                Settings::values.scaling_filter.SetValue(Settings::ScalingFilter::Fsr3);
+            }
+            Settings::values.frame_gen.SetValue(true);
+            Settings::values.frame_gen_type.SetValue(nvidia ? Settings::FrameGenType::NvidiaDlssG
+                                                            : Settings::FrameGenType::OpticalFlow);
+        }
+    }
     // Low-RAM mode: with under 12 GiB the texture cache stays small so Windows doesn't page.
     if (Settings::IsLowRamComputer(Common::GetMemInfo().TotalPhysicalMemory >> 20)) {
         Settings::values.vram_usage_mode.SetValue(Settings::VramUsageMode::Conservative);
@@ -8449,8 +8467,11 @@ void MainWindow::UpdateFrameGenButton() {
     const bool flyhigh_fallback = selected_type == Settings::FrameGenType::FlyHigh &&
                                   emulation_running &&
                                   frame_gen_state == VideoCore::FrameGenState::MissingFlyHigh;
-    const Settings::FrameGenType shown_type =
-        dlssg_fallback || flyhigh_fallback ? Settings::FrameGenType::OpticalFlow : selected_type;
+    const bool lsfg_fallback = selected_type == Settings::FrameGenType::Lsfg && emulation_running &&
+                               frame_gen_state == VideoCore::FrameGenState::LsfgFallback;
+    const Settings::FrameGenType shown_type = dlssg_fallback || flyhigh_fallback || lsfg_fallback
+                                                  ? Settings::FrameGenType::OpticalFlow
+                                                  : selected_type;
     const QString& type_text =
         ConfigurationShared::frame_gen_type_texts_map.find(shown_type)->second;
     const QString type = shown_type == Settings::FrameGenType::NvidiaDlssG
@@ -8500,6 +8521,7 @@ void MainWindow::UpdateFrameGenButton() {
     case VideoCore::FrameGenState::NvidiaFrameGen:
         break;
     case VideoCore::FrameGenState::MissingFlyHigh:
+    case VideoCore::FrameGenState::LsfgFallback:
         break;
     }
 
@@ -8518,6 +8540,9 @@ void MainWindow::UpdateFrameGenButton() {
             ? tr(" FlyHigh can't run yet (its model is not downloaded, or the log says why), so "
                  "Arnix Optical Flow runs instead. Use the gear next to FlyHigh to open its "
                  "settings.")
+        : lsfg_fallback
+            ? tr(" LSFG needs Lossless.dll from the paid Lossless Scaling app (and some GPU "
+                 "features), so Arnix Optical Flow runs instead.")
             : QString();
     if (frame_gen_generating) {
         frame_gen_status_text = mode;

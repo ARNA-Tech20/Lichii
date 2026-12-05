@@ -50,6 +50,8 @@ enum class FrameGenState : u8 {
     MissingLosslessDll,
     NvidiaFrameGen,
     MissingFlyHigh,
+    /// Arnix: LSFG can't run here (no Lossless.dll, or GPU features), Optical Flow runs instead.
+    LsfgFallback,
 };
 
 struct FrameGenStatus {
