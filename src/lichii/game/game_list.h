@@ -98,6 +98,7 @@ public:
     bool IsPopulating() const;
     /// Arnix: whether the library lists at least one game.
     bool HasGames() const;
+    bool IsVerifyingVisibleRows() const;
 
     void PopulateAsync(QVector<UISettings::GameDir>& game_dirs);
     void SetScanEnabled(bool enabled, bool stop_worker = true);
@@ -116,13 +117,16 @@ public:
 public slots:
     void SetNupConversionRunning(bool running);
     void SetNxToolRunning(bool running);
-    void RefreshGameDirectory();
+    void RefreshPresentation();
+    void RefreshContent(bool reload_keys = false);
+    void InvalidateCache();
+    void RefreshPath(const QString& path);
+    void UpdatePlayTime(u64 program_id);
     /// Shows a new name for every library entry of the program, without a rescan.
     void SetGameTitle(u64 program_id, const QString& title);
     /// The user saved or removed the program's custom artwork: a lookup still running for it
     /// does not replace that choice.
     void OnCustomArtworkChanged(u64 program_id);
-    void RefreshExternalContent();
     void UpdateIconSizes();
     void OnPopulate();
 
@@ -168,7 +172,7 @@ signals:
     void PlatformOverridesChanged();
 
 private slots:
-    void OnPopulatingCompleted(const QStringList& watch_list);
+    void OnRowsReady();
 
 private:
     void SetupViews();

@@ -1394,7 +1394,6 @@ jboolean Java_io_github_zortos293_lichii_NativeLibrary_GetDebugKnobAt(JNIEnv* en
 
 void Java_io_github_zortos293_lichii_NativeLibrary_setTurboSpeedLimit(JNIEnv *env, jobject jobj, jboolean enabled) {
     if (enabled) {
-        Settings::values.use_speed_limit.SetValue(true);
         Settings::SetSpeedMode(Settings::SpeedMode::Turbo);
     } else {
         Settings::SetSpeedMode(Settings::SpeedMode::Standard);
@@ -1403,7 +1402,6 @@ void Java_io_github_zortos293_lichii_NativeLibrary_setTurboSpeedLimit(JNIEnv *en
 
 void Java_io_github_zortos293_lichii_NativeLibrary_setSlowSpeedLimit(JNIEnv *env, jobject jobj, jboolean enabled) {
     if (enabled) {
-        Settings::values.use_speed_limit.SetValue(true);
         Settings::SetSpeedMode(Settings::SpeedMode::Slow);
     } else {
         Settings::SetSpeedMode(Settings::SpeedMode::Standard);
@@ -1411,18 +1409,20 @@ void Java_io_github_zortos293_lichii_NativeLibrary_setSlowSpeedLimit(JNIEnv *env
 }
 
 void Java_io_github_zortos293_lichii_NativeLibrary_setStandardSpeedLimit(JNIEnv *env, jobject jobj, jboolean enabled) {
-    Settings::values.use_speed_limit.SetValue(enabled);
+    Settings::SetSpeedLimitEnabled(enabled);
     if (enabled) {
         Settings::SetSpeedMode(Settings::SpeedMode::Standard);
     }
 }
 
 jboolean Java_io_github_zortos293_lichii_NativeLibrary_isTurboMode(JNIEnv *env, jobject jobj) {
-    return Settings::values.current_speed_mode.GetValue() == Settings::SpeedMode::Turbo;
+    return !Settings::OnlineSpeedLocked() &&
+           Settings::values.current_speed_mode.GetValue() == Settings::SpeedMode::Turbo;
 }
 
 jboolean Java_io_github_zortos293_lichii_NativeLibrary_isSlowMode(JNIEnv *env, jobject jobj) {
-    return Settings::values.current_speed_mode.GetValue() == Settings::SpeedMode::Slow;
+    return !Settings::OnlineSpeedLocked() &&
+           Settings::values.current_speed_mode.GetValue() == Settings::SpeedMode::Slow;
 }
 
 void Java_io_github_zortos293_lichii_NativeLibrary_run(JNIEnv* env, jobject jobj, jstring j_path,

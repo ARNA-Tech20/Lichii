@@ -20,12 +20,22 @@ inline constexpr auto LightTheme = "lichii_light";
 
 bool IsLight();
 void SetLight(bool light);
+
+/// How far the background surfaces move away from the look's black or white: below 0 deeper,
+/// 0 the design's own, up to 100 a dark grey (Dark) or a soft grey (Light).
+inline constexpr int MinBackgroundTone = -25;
+inline constexpr int MaxBackgroundTone = 100;
+int BackgroundTone();
+void SetBackgroundTone(int tone);
+
 QString CssColor(const QColor& color);
 QString ResolveStyleSheet(QString sheet);
 
 namespace Color {
 using Source = QColor (*)();
 inline QColor Pick(QRgb dark, QRgb light) { return QColor::fromRgb(IsLight() ? light : dark); }
+/// A background surface, moved by the background tone so the surfaces keep their steps.
+QColor Surface(QRgb dark, QRgb light);
 inline QColor WithAlpha(QColor color, int alpha) {
     color.setAlpha(alpha);
     return color;
@@ -91,6 +101,10 @@ inline QColor Hud() { return WithAlpha(Pick(0x08090d, 0xfdfbfe), IsLight() ? 0xe
 inline QColor HudSolid() { return WithAlpha(Pick(0x08090d, 0xfdfbfe), IsLight() ? 0xf5 : 0xdb); }
 inline QColor DialogScrim() { return QColor(0x07, 0x08, 0x0b, IsLight() ? 0x66 : 0xb8); }
 inline QColor Shadow() { return QColor(0, 0, 0, IsLight() ? 0x40 : 0x73); }
+/// The edge of a frameless window, as faint as the Windows 11 border.
+inline QColor WindowOutline() {
+    return IsLight() ? QColor(0, 0, 0, 0x29) : QColor(0xff, 0xff, 0xff, 0x2e);
+}
 QColor FriendAvatar(quint64 seed);
 } // namespace Color
 
