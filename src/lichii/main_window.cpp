@@ -2943,6 +2943,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
                                           : fmt::format("{:016X}", title_id);
         QtConfig per_game_config(config_file_name, Config::ConfigType::PerGameConfig);
         per_game_auto_preset = per_game_config.IsAutoGraphicsPreset();
+        ApplyGameProfile(title_id);
         QtCommon::system->HIDCore().ReloadInputDevices();
         QtCommon::system->ApplySettings();
     }
@@ -6246,6 +6247,51 @@ void MainWindow::OnLookAndColour() {
     UpdateInGameGraphicsSummary();
 }
 #endif
+
+void MainWindow::ApplyGameProfile(u64 title_id) {
+    // Arnix: games whose log shows long waits on the GPU with the defaults on integrated
+    // graphics (handhelds such as OneXPlayer). Only settings the game's own properties leave on
+    // the global value change, for this session only; RestoreGlobalState undoes them on stop.
+    struct Profile {
+        u64 title_id;
+        const char* name;
+    };
+    static constexpr std::array profiles{
+        // GPU read-backs (reactive flushing) and High accuracy fences: ~7 s of waits per 10 s
+        // at 2x on a Radeon 890M.
+        Profile{0x010025C0145D4000ULL, "Gundam Breaker 4"},
+    };
+    const auto profile = std::ranges::find(profiles, title_id, &Profile::title_id);
+    const u32 device = Settings::values.vulkan_device.GetValue();
+    const bool integrated =
+        device < vk_device_records.size() && vk_device_records[device].integrated;
+    if (profile == profiles.end() || !integrated) {
+        return;
+    }
+    auto& values = Settings::values;
+    QStringList changed;
+    if (values.resolution_setup.UsingGlobal() &&
+        values.resolution_setup.GetValue() > Settings::ResolutionSetup::Res1X) {
+        values.resolution_setup.SetGlobal(false);
+        values.resolution_setup.SetValue(Settings::ResolutionSetup::Res1X);
+        changed << QStringLiteral("resolution 1x");
+    }
+    if (values.use_reactive_flushing.UsingGlobal() && values.use_reactive_flushing.GetValue()) {
+        values.use_reactive_flushing.SetGlobal(false);
+        values.use_reactive_flushing.SetValue(false);
+        changed << QStringLiteral("reactive flushing off");
+    }
+    if (values.gpu_accuracy.UsingGlobal() &&
+        values.gpu_accuracy.GetValue() == Settings::GpuAccuracy::High) {
+        values.gpu_accuracy.SetGlobal(false);
+        values.gpu_accuracy.SetValue(Settings::GpuAccuracy::Low);
+        changed << QStringLiteral("GPU accuracy Fast");
+    }
+    if (!changed.isEmpty()) {
+        LOG_INFO(Frontend, "Arnix profile for {} on integrated graphics: {}", profile->name,
+                 changed.join(QStringLiteral(", ")).toStdString());
+    }
+}
 
 void MainWindow::OnUpdatesFolderSettings() {
     const QString current = QString::fromStdString(config->ArnixValue("updates_dir"));

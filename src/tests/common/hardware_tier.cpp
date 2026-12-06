@@ -36,6 +36,12 @@ TEST_CASE("Strong integrated chips keep the tier their name gives", "[hardware_t
     REQUIRE(SuggestHardwareTier(Pc(1, true, 0, 8, 16)) == 1);
 }
 
+TEST_CASE("Integrated graphics never get the high preset", "[hardware_tier]") {
+    // Radeon 890M (Ryzen AI 9 HX 370, OneXPlayer): rated high by name and FSR 4, 12 threads,
+    // 28 GB RAM, yet 2x stalls the emulator waiting on the GPU.
+    REQUIRE(SuggestHardwareTier(Pc(2, true, 0, 24, 28)) == 1);
+}
+
 TEST_CASE("Mid-range desktop stays mid", "[hardware_tier]") {
     REQUIRE(SuggestHardwareTier(Pc(1, false, 6, 12, 16)) == 1);
 }

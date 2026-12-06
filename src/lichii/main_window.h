@@ -435,6 +435,8 @@ private slots:
     void OnSaveBackupSettings();
     void OnUpdateChannel();
     void OnUpdatesFolderSettings();
+    /// Arnix: settings known to suit a game on this hardware, for this session only.
+    void ApplyGameProfile(u64 title_id);
     void WatchUpdatesFolder();
     /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
     void AutoInstallUpdates(bool report);
