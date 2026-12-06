@@ -40,26 +40,28 @@ inline QColor WithAlpha(QColor color, int alpha) {
     color.setAlpha(alpha);
     return color;
 }
-inline QColor Window() { return Pick(0x071216, 0xf2f8f7); }
-inline QColor WindowBottom() { return Pick(0x08161a, 0xf2f8f7); }
-inline QColor Scrim() { return Pick(0x061014, 0xf2f8f7); }
-inline QColor Panel() { return Pick(0x0e1d21, 0xfbfefd); }
-inline QColor PanelDeep() { return Pick(0x0b181c, 0xe8f2f0); }
-inline QColor DialogSolid() { return Pick(0x112226, 0xfbfefd); }
-inline QColor Dialog() { return WithAlpha(Pick(0x102125, 0xfbfefd), IsLight() ? 0xff : 0xf2); }
-inline QColor MenuSurface() { return Pick(0x13262b, 0xfbfefd); }
+inline QColor Window() { return Surface(0x071216, 0xf2f8f7); }
+inline QColor WindowBottom() { return Surface(0x08161a, 0xf2f8f7); }
+inline QColor Scrim() { return Surface(0x061014, 0xf2f8f7); }
+inline QColor Panel() { return Surface(0x0e1d21, 0xfbfefd); }
+inline QColor PanelDeep() { return Surface(0x0b181c, 0xe8f2f0); }
+inline QColor DialogSolid() { return Surface(0x112226, 0xfbfefd); }
+inline QColor Dialog() { return WithAlpha(Surface(0x102125, 0xfbfefd), IsLight() ? 0xff : 0xf2); }
+inline QColor MenuSurface() { return Surface(0x13262b, 0xfbfefd); }
 inline QColor MenuPanel() { return WithAlpha(MenuSurface(), 0xfa); }
 inline QColor Popover() { return Dialog(); }
-inline QColor Menu() { return WithAlpha(Pick(0x0a171b, 0xfbfefd), 0xf0); }
+inline QColor Menu() { return WithAlpha(Surface(0x0a171b, 0xfbfefd), 0xf0); }
 inline QColor Text() { return Pick(0xf0fdfa, 0x12302e); }
 inline QColor Ink(int dark_alpha, int light_alpha = -1) {
     return WithAlpha(Text(), IsLight() && light_alpha >= 0 ? light_alpha : dark_alpha);
 }
+/// Text ink, made stronger as the background tone lifts the surfaces so it stays readable.
+QColor TextInk(int dark_alpha, int light_alpha);
 inline QColor MenuInk() { return Pick(0xe6faf6, 0x12302e); }
-inline QColor TextSoft() { return Ink(0xb8, 0xd4); }
-inline QColor TextSecondary() { return Ink(0x9e, 0xbf); }
-inline QColor TextMuted() { return Ink(0x8c, 0xa3); }
-inline QColor TextFaint() { return Ink(0x73, 0x91); }
+inline QColor TextSoft() { return TextInk(0xb8, 0xd4); }
+inline QColor TextSecondary() { return TextInk(0x9e, 0xbf); }
+inline QColor TextMuted() { return TextInk(0x8c, 0xa3); }
+inline QColor TextFaint() { return TextInk(0x73, 0x91); }
 inline QColor TextDisabled() { return Ink(0x5c, 0x70); }
 inline QColor InverseInk() { return Pick(0x0e1d21, 0xffffff); }
 inline QColor InverseHover() { return Pick(0xe6faf6, 0x1f4a46); }
@@ -83,10 +85,10 @@ inline QColor Success() { return Pick(0x7ee2a8, 0x176c46); }
 inline QColor Warning() { return Pick(0xfbbf24, 0x795307); }
 inline QColor Info() { return Pick(0x8fb5ff, 0x2858a7); }
 inline QColor Purple() { return Pick(0xfcd34d, 0x8a5a00); }
-inline QColor SettingsTop() { return Pick(0x0a1a1e, 0xeef7f5); }
-inline QColor SettingsBottom() { return Pick(0x0e1719, 0xf7fbfa); }
-inline QColor SettingsSidebar() { return Pick(0x14262a, 0xe7f1ef); }
-inline QColor SettingsSidebarBottom() { return Pick(0x122124, 0xe0ece9); }
+inline QColor SettingsTop() { return Surface(0x0a1a1e, 0xeef7f5); }
+inline QColor SettingsBottom() { return Surface(0x0e1719, 0xf7fbfa); }
+inline QColor SettingsSidebar() { return Surface(0x14262a, 0xe7f1ef); }
+inline QColor SettingsSidebarBottom() { return Surface(0x122124, 0xe0ece9); }
 inline QColor Destructive() { return Pick(0x5eead4, 0x9a2543); }
 inline QColor DestructiveText() { return Pick(0xffc2d2, 0x85213c); }
 inline QColor WarningText() { return Pick(0xffe7b3, 0x644708); }
