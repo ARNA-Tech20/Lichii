@@ -1051,7 +1051,18 @@ jobs:
             pgo_note="The PGO builds are the same programs compiled with profile-guided optimization. Linux uses clang with Eglantine's profile; Windows uses clang-cl and ThinLTO with a profile trained in Lichii on Ocarina of Time, so other games gain less. Prefer them when your CPU supports it."
           fi
 
+          # Arnix: this build's What's new (dist/whats-new/next.json) heads the notes.
+          whats_new=""
+          if curl -fsSL -H "Authorization: Bearer ${{ github.token }}" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/dist/whats-new/next.json?ref=${GITHUB_SHA}" \
+              -o next.json; then
+            whats_new=$(python3 -c 'import json; d = json.load(open("next.json")); print("## Apa yang baharu\n\n" + d.get("summary", "") + "\n\n" + "\n".join("- **%s**: %s" % (c["title"], c["body"]) for c in d.get("changes", [])))' || true)
+          fi
+
           cat > notes.md <<EOF
+          ${whats_new}
+
           Automatic build of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}.
 
           ## Linux

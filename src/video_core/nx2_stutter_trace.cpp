@@ -182,7 +182,26 @@ std::string CacheFileBytes() {
     return g_cache_file.empty() || error ? std::string{"na"} : std::to_string(size);
 }
 
+std::mutex g_session_mutex;
+SessionReport g_session;
+
 void Summarize(FrameState& state, u64 now) {
+    {
+        std::scoped_lock lock{g_session_mutex};
+        g_session.seconds += static_cast<double>(now - state.window_start_ns) / 1e9;
+        g_session.frames += state.window_frames;
+        g_session.over_33 += state.window_over_33;
+        g_session.over_100 += state.window_over_100;
+        g_session.graphics_builds += state.window_graphics_builds;
+        g_session.compute_builds += state.window_compute_builds;
+        for (size_t index = 0; index < CategoryCount; ++index) {
+            g_session.category_ms[index] += state.window_ms[index];
+        }
+        for (size_t index = 0; index < SiteCount; ++index) {
+            g_session.site_ms[index] += state.window_site_ms[index];
+            g_session.site_counts[index] += state.window_site_counts[index];
+        }
+    }
     std::string histogram;
     for (size_t bin = 0; bin < state.histogram.size(); ++bin) {
         if (state.histogram[bin] != 0) {
@@ -558,8 +577,17 @@ void SetCacheFile(std::string path) {
     g_cache_file = std::move(path);
 }
 
+SessionReport GetSessionReport() {
+    std::scoped_lock lock{g_session_mutex};
+    return g_session;
+}
+
 void StartSession() {
     g_frame = {};
+    {
+        std::scoped_lock lock{g_session_mutex};
+        g_session = {};
+    }
     if (const char* const value = std::getenv("EDEN_NX2_STUTTER_DETAIL_MS")) {
         g_frame.detail_ms = std::strtod(value, nullptr);
     }

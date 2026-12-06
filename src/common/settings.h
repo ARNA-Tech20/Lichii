@@ -364,6 +364,11 @@ struct Values {
     // Graphics Settings
     void UpdateRescalingInfo(u64 program_id);
     ResolutionScalingInfo resolution_info{};
+    // Arnix tuner (Android): a lower ResolutionSetup for this session only, never saved; -1 none.
+    // UpdateRescalingInfo records what it used and the player's own setting it capped.
+    int arnix_resolution_override = -1;
+    int arnix_resolution_used = -1;
+    int arnix_resolution_ceiling = -1;
     SwitchableSetting<ResolutionSetup> resolution_setup{linkage, ResolutionSetup::Res1X,
                                                         "resolution_setup", Category::Renderer};
 

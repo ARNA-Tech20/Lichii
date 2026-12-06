@@ -1959,4 +1959,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_driver_hint_title">Faster GPU driver</string>
     <string name="arnix_driver_hint_message">This phone has an %1$s GPU. A Turnip driver (open source, by the Mesa project) often runs Switch games faster and with fewer graphics bugs than the phone\'s own driver. Arnix marks the build that suits your GPU; you can go back to the system driver at any time.</string>
     <string name="arnix_driver_hint_open">See drivers</string>
+    <string name="arnix_tuner_note">Arnix tuned this game for next time: %1$s</string>
+    <string name="arnix_tuner_title">Auto-tune games</string>
+    <string name="arnix_tuner_description">Lowers a game\'s resolution next time when it keeps running slow, and raises it back to your setting when there is room. Turning this off forgets what it learnt.</string>
+    <string name="arnix_tuner_turn_off">Turn off</string>
+    <string name="arnix_tuner_turn_on">Turn on</string>
 </resources>

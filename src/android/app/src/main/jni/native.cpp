@@ -6,6 +6,7 @@
 #define VMA_IMPLEMENTATION
 #include "video_core/vulkan_common/vma.h"
 
+#include <mutex>
 #include <chrono>
 #include <filesystem>
 #include <cstdlib>
@@ -106,6 +107,7 @@ extern "C" {
 #include "video_core/vulkan_common/vulkan_instance.h"
 #include "video_core/vulkan_common/vulkan_surface.h"
 #include "video_core/shader_notify.h"
+#include "frontend_common/game_tuner.h"
 #include "network/announce_multiplayer_session.h"
 
 #define jconst [[maybe_unused]] const auto
@@ -1011,6 +1013,48 @@ void Java_io_github_zortos293_lichii_NativeLibrary_initializeSystem(JNIEnv* env,
     EmulationSession::GetInstance().InitializeSystem(reload);
 }
 
+namespace {
+// Arnix tuner on Android: the same per game resolution learning as on PC
+// (frontend_common/game_tuner.h), kept to this session through
+// Settings::values.arnix_resolution_override so the per game config never saves it.
+std::mutex g_tuner_mutex;
+bool g_tuner_active = false;
+FrontendCommon::GameTuner::State g_tuner_state;
+FrontendCommon::GameTuner::Session g_tuner_session;
+} // Anonymous namespace
+
+void Java_io_github_zortos293_lichii_NativeLibrary_arnixTunerStart(JNIEnv* env, jobject jobj,
+                                                                  jstring j_state) {
+    std::scoped_lock lock{g_tuner_mutex};
+    g_tuner_state = FrontendCommon::GameTuner::Parse(Common::Android::GetJString(env, j_state));
+    g_tuner_session = {};
+    g_tuner_active = true;
+    Settings::values.arnix_resolution_override = g_tuner_state.resolution;
+    Settings::values.arnix_resolution_used = -1;
+}
+
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixTunerFinish(JNIEnv* env,
+                                                                      jobject jobj) {
+    namespace Tuner = FrontendCommon::GameTuner;
+    std::scoped_lock lock{g_tuner_mutex};
+    Settings::values.arnix_resolution_override = -1;
+    if (!g_tuner_active || Settings::values.arnix_resolution_used < 0) {
+        g_tuner_active = false;
+        return Common::Android::ToJString(env, "");
+    }
+    g_tuner_active = false;
+    const int used = Settings::values.arnix_resolution_used;
+    const int ceiling = Settings::values.arnix_resolution_ceiling;
+    auto outcome = Tuner::Update(g_tuner_state, g_tuner_session, used, ceiling, false);
+    if (!outcome.note.empty()) {
+        LOG_INFO(Frontend, "Arnix tuner: {}", outcome.note);
+    }
+    // "<state>|<note>": the app keeps the state per game and shows the note.
+    return Common::Android::ToJString(
+        env, outcome.next == g_tuner_state ? std::string{}
+                                           : Tuner::Serialize(outcome.next) + "|" + outcome.note);
+}
+
 jdoubleArray Java_io_github_zortos293_lichii_NativeLibrary_getPerfStats(JNIEnv* env, jclass clazz) {
     jdoubleArray j_stats = env->NewDoubleArray(4);
 
@@ -1020,6 +1064,16 @@ jdoubleArray Java_io_github_zortos293_lichii_NativeLibrary_getPerfStats(JNIEnv* 
         // Converting the structure into an array makes it easier to pass it to the frontend
         double stats[4] = {results.system_fps, results.average_game_fps, results.frametime,
                            results.emulation_speed};
+        {
+            std::scoped_lock lock{g_tuner_mutex};
+            auto& session = EmulationSession::GetInstance();
+            if (g_tuner_active && !session.IsPaused() &&
+                Settings::values.use_speed_limit.GetValue() && Settings::SpeedLimit() == 100 &&
+                session.System().GPU().ShaderNotify().ShadersBuilding() == 0 &&
+                results.average_game_fps >= 1.0) {
+                g_tuner_session.Add(results.average_game_fps);
+            }
+        }
 
         env->SetDoubleArrayRegion(j_stats, 0, 4, stats);
     }

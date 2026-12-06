@@ -446,8 +446,13 @@ bool ResolutionScaleLockedTo1X(u64 program_id) {
 }
 
 void Values::UpdateRescalingInfo(u64 program_id) {
-    const auto setup =
+    auto setup =
         ResolutionScaleLockedTo1X(program_id) ? ResolutionSetup::Res1X : resolution_setup.GetValue();
+    arnix_resolution_ceiling = static_cast<int>(setup);
+    if (arnix_resolution_override >= 0 && arnix_resolution_override < arnix_resolution_ceiling) {
+        setup = static_cast<ResolutionSetup>(arnix_resolution_override);
+    }
+    arnix_resolution_used = static_cast<int>(setup);
     TranslateResolutionInfo(setup, resolution_info);
 }
 

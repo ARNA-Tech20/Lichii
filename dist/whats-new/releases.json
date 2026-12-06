@@ -198,5 +198,116 @@
         "body": "The tutorial panel no longer appears black or flashes, and looping videos no longer stall."
       }
     ]
+  },
+  {
+    "build": 32,
+    "date": "2026-12-06",
+    "summary": "Penala auto pertama dan cadangan driver Turnip.",
+    "changes": [
+      {
+        "icon": "cpu",
+        "title": "Penala auto (PC)",
+        "body": "Resolusi dan render thread setiap game dipelajari daripada FPS anda."
+      },
+      {
+        "icon": "download",
+        "title": "Driver Turnip",
+        "body": "Cadangan sekali pada telefon Adreno."
+      }
+    ]
+  },
+  {
+    "build": 31,
+    "date": "2026-12-05",
+    "summary": "Handheld dan grafik bersepadu lebih lancar.",
+    "changes": [
+      {
+        "icon": "cpu",
+        "title": "GPU bersepadu",
+        "body": "Pratetap auto tidak lagi memilih tahap tinggi untuk GPU bersepadu."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Gundam Breaker 4",
+        "body": "Profil khas untuk OneXPlayer dan handheld lain."
+      }
+    ]
+  },
+  {
+    "build": 30,
+    "date": "2026-12-04",
+    "summary": "Frame generation untuk AMD dan NVIDIA.",
+    "changes": [
+      {
+        "icon": "image",
+        "title": "FSR 3 dan frame generation",
+        "body": "Dihidupkan dalam pratetap Auto untuk kad AMD dan NVIDIA."
+      }
+    ]
+  },
+  {
+    "build": 27,
+    "date": "2026-12-03",
+    "summary": "Android setanding PC.",
+    "changes": [
+      {
+        "icon": "apps",
+        "title": "Rupa dan warna di Android",
+        "body": "Look & Colour, semakan kemas kini, pek mod dan tetapan dikongsi melalui Save Sync."
+      }
+    ]
+  },
+  {
+    "build": 24,
+    "date": "2026-12-02",
+    "summary": "Folder kemas kini dan kulit game.",
+    "changes": [
+      {
+        "icon": "download",
+        "title": "Folder Updates & DLC",
+        "body": "Kemas kini dan DLC yang anda dump sendiri dipasang secara automatik."
+      },
+      {
+        "icon": "image",
+        "title": "Kulit game",
+        "body": "Wizard SteamGridDB untuk gambar kulit."
+      }
+    ]
+  },
+  {
+    "build": 23,
+    "date": "2026-12-01",
+    "summary": "Game Switch 2 di tab yang betul.",
+    "changes": [
+      {
+        "icon": "bug",
+        "title": "Switch 2",
+        "body": "Game Switch 2 tidak lagi tersenarai di bawah Switch 1, dan boleh dipindahkan dengan klik kanan."
+      }
+    ]
+  },
+  {
+    "build": 22,
+    "date": "2026-11-30",
+    "summary": "Grafik lebih cantik.",
+    "changes": [
+      {
+        "icon": "image",
+        "title": "Look dan warna",
+        "body": "Pratetap Fast, Balanced, Beautiful dan Cartoon, warna setiap game dan penajam ArnixCAS."
+      }
+    ]
+  },
+  {
+    "build": 19,
+    "date": "2026-11-28",
+    "summary": "Lichii kini Arnix.",
+    "changes": [
+      {
+        "icon": "apps",
+        "title": "Nama baharu",
+        "body": "Aplikasi dinamakan semula kepada Arnix; data lama dipindahkan sendiri."
+      }
+    ]
   }
 ]

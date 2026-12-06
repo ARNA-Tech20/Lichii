@@ -220,6 +220,12 @@ object NativeLibrary {
      */
     external fun getPerfStats(): DoubleArray
 
+    /** Arnix tuner: this session's learnt state for the game ("" for none). */
+    external fun arnixTunerStart(state: String)
+
+    /** Arnix tuner: "<new state>|<what changed>", or "" when nothing changed. */
+    external fun arnixTunerFinish(): String
+
     /**
      * Returns the number of shaders being built
      */

@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.zortos293.lichii.utils.ArnixLook
 import io.github.zortos293.lichii.utils.ArnixSaveSync
+import io.github.zortos293.lichii.utils.ArnixTuner
 import io.github.zortos293.lichii.HomeNavigationDirections
 import io.github.zortos293.lichii.NativeLibrary
 import io.github.zortos293.lichii.R
@@ -2472,7 +2473,9 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                                 programId.toULongOrNull()?.let { "%016X".format(it.toLong()) }
                             )
                         )
+                        ArnixTuner.start(activityProvider(), programId)
                         NativeLibrary.run(gamePath, programIndex, true)
+                        ArnixTuner.finish(activityProvider(), programId)
                         ArnixLook.applyColour(ArnixLook.Colour())
                         ArnixSaveSync.afterGame(activityProvider(), programId)
                     }, "NativeEmulation")

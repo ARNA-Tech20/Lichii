@@ -18,6 +18,7 @@ import android.widget.EditText
 import io.github.zortos293.lichii.utils.GameIconUtils
 import io.github.zortos293.lichii.utils.ArnixCovers
 import io.github.zortos293.lichii.utils.ArnixUpdates
+import io.github.zortos293.lichii.utils.ArnixTuner
 import io.github.zortos293.lichii.utils.ArnixSaveSync
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.activity.result.contract.ActivityResultContracts
@@ -122,6 +123,19 @@ class HomeSettingsFragment : Fragment() {
             }
         }
 
+    private fun showTunerSetting() {
+        val context = requireContext()
+        val enabled = ArnixTuner.isEnabled(context)
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.arnix_tuner_title)
+            .setMessage(R.string.arnix_tuner_description)
+            .setPositiveButton(if (enabled) R.string.arnix_tuner_turn_off else R.string.arnix_tuner_turn_on) { _, _ ->
+                ArnixTuner.setEnabled(context, !enabled)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun showUpdatesFolder() {
         val current = ArnixUpdates.treeUri(requireContext())
         MaterialAlertDialogBuilder(requireContext())
@@ -223,6 +237,14 @@ class HomeSettingsFragment : Fragment() {
                     R.string.arnix_mods_description,
                     R.drawable.ic_folder_open,
                     { pickModPacks.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_tuner_title,
+                    R.string.arnix_tuner_description,
+                    R.drawable.ic_system_update_alt,
+                    { showTunerSetting() }
                 )
             )
             add(

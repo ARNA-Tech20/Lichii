@@ -331,4 +331,19 @@ void SetCacheFile(std::string path);
 /// Called when a GPU is created: frames and summaries start over (the totals stay monotonic).
 void StartSession();
 
+/// Arnix: every 10 s summary of the session added up, for the stutter report shown after a game
+/// (frontends read it after the GPU is gone; the next StartSession clears it).
+struct SessionReport {
+    double seconds = 0;
+    u64 frames = 0;
+    u64 over_33 = 0;
+    u64 over_100 = 0;
+    u64 graphics_builds = 0;
+    u64 compute_builds = 0;
+    std::array<double, CategoryCount> category_ms{};
+    std::array<double, SiteCount> site_ms{};
+    std::array<u64, SiteCount> site_counts{};
+};
+SessionReport GetSessionReport();
+
 } // namespace VideoCommon::StutterTrace

@@ -442,6 +442,11 @@ private slots:
     void StartTuner(u64 title_id);
     void SampleTuner(double fps, bool shaders_building);
     void FinishTuner();
+    void ShowStutterReport(u64 title_id);
+    void CheckBatteryMode();
+    void ApplyBootGuard(u64 title_id);
+    void ApplyPresentMode();
+    void SyncShaderCache(u64 title_id, bool starting);
     void WatchUpdatesFolder();
     /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
     void AutoInstallUpdates(bool report);
@@ -714,6 +719,10 @@ private:
     int ApplyAutoPresetForThisPc();
     bool per_game_auto_preset = false;
     u64 tuner_title_id = 0;
+    bool battery_saver_active = false;
+    bool battery_saver_fps = false;
+    bool battery_saver_frame_gen = false;
+    u32 battery_check_ticks = 0;
     int tuner_resolution = 0;
     int tuner_ceiling = 0;
     bool tuner_resolution_free = false;
