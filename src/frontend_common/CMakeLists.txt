@@ -22,6 +22,7 @@ add_library(frontend_common STATIC
     mod_import.h mod_import.cpp
     save_backup.h save_backup.cpp
     save_sync.h save_sync.cpp
+    game_tuner.h game_tuner.cpp
     nx_archive.h nx_archive.cpp)
 
 if (ENABLE_UPDATE_CHECKER)

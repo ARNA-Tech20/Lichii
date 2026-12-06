@@ -113,6 +113,7 @@ void QtConfig::SetArnixValue(const std::string& key, const std::string& value) {
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
     WriteStringSetting("arnix_" + key, value);
     EndGroup();
+    WriteToIni(); // Arnix values change rarely; keep them if the app is killed
 }
 
 void QtConfig::SaveLastSeenRelease(u32 build) {

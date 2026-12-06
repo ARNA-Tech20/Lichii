@@ -1956,4 +1956,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_mods_more">and %1$d more</string>
     <string name="arnix_mods_bad_zip">%1$s: the zip could not be opened, or unpacks to over 1 GB</string>
     <string name="arnix_mods_no_layout">%1$s: no Atmosphère or emulator mod layout found</string>
+    <string name="arnix_driver_hint_title">Faster GPU driver</string>
+    <string name="arnix_driver_hint_message">This phone has an %1$s GPU. A Turnip driver (open source, by the Mesa project) often runs Switch games faster and with fewer graphics bugs than the phone\'s own driver. Arnix marks the build that suits your GPU; you can go back to the system driver at any time.</string>
+    <string name="arnix_driver_hint_open">See drivers</string>
 </resources>

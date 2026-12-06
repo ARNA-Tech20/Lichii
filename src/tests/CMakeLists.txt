@@ -122,6 +122,7 @@ add_executable(tests
     frontend_common/mod_import.cpp
     frontend_common/save_backup.cpp
     frontend_common/save_sync.cpp
+    frontend_common/game_tuner.cpp
     frontend_common/nx_archive.cpp
     core/vfs_vector.cpp
     core/vfs_real.cpp

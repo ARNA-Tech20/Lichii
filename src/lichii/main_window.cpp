@@ -11,6 +11,9 @@
 #undef VMA_IMPLEMENTATION
 #endif
 
+#include <sstream>
+#include <map>
+#include <utility>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -2322,6 +2325,23 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Save_Sync, &MainWindow::OnSaveSyncSettings);
     connect_menu(ui->action_Updates_Folder, &MainWindow::OnUpdatesFolderSettings);
     connect_menu(ui->action_Game_Covers, [this] { OfferCoverSetup(true); });
+    {
+        // Arnix tuner: on unless the player turns it off; turning it off forgets what it learnt.
+        auto* tune = new QAction(tr("Auto-Tune Games (Resolution && Render Thread)"), this);
+        tune->setCheckable(true);
+        tune->setChecked(config->ArnixValue("tuner") != "off");
+        tune->setToolTip(tr("Arnix watches each game's FPS. If a game often runs slow it gets a "
+                            "lower resolution next time, and back up to your own choice when "
+                            "there is room. On CPUs with 8+ threads it also tries the render "
+                            "thread once and keeps it only when the game ran faster."));
+        ui->menu_Tools->insertAction(ui->action_Save_Sync, tune);
+        connect(tune, &QAction::toggled, this, [this](bool on) {
+            config->SetArnixValue("tuner", on ? "" : "off");
+            if (!on) {
+                config->SetArnixValue("tune", "");
+            }
+        });
+    }
 #ifdef HAS_RESHADE
     connect_menu(ui->action_Look_Colour, &MainWindow::OnLookAndColour);
 #else
@@ -2944,6 +2964,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         QtConfig per_game_config(config_file_name, Config::ConfigType::PerGameConfig);
         per_game_auto_preset = per_game_config.IsAutoGraphicsPreset();
         ApplyGameProfile(title_id);
+        StartTuner(title_id);
         QtCommon::system->HIDCore().ReloadInputDevices();
         QtCommon::system->ApplySettings();
     }
@@ -3570,6 +3591,7 @@ void MainWindow::OnEmulationStopped() {
     // Enable game list
     game_list->setEnabled(true);
 
+    FinishTuner();
     Settings::RestoreGlobalState(QtCommon::system->IsPoweredOn());
     QtCommon::system->HIDCore().ReloadInputDevices();
     UpdateStatusButtons();
@@ -6293,6 +6315,104 @@ void MainWindow::ApplyGameProfile(u64 title_id) {
     }
 }
 
+namespace {
+// All games' tuning in one value: "<title id>=<state>;..." (QtConfig has no key listing).
+std::map<std::string, std::string> ReadTuning(QtConfig& config) {
+    std::map<std::string, std::string> tuning;
+    std::istringstream in(config.ArnixValue("tune"));
+    std::string entry;
+    while (std::getline(in, entry, ';')) {
+        if (const auto eq = entry.find('='); eq != std::string::npos) {
+            tuning[entry.substr(0, eq)] = entry.substr(eq + 1);
+        }
+    }
+    return tuning;
+}
+
+void WriteTuning(QtConfig& config, const std::map<std::string, std::string>& tuning) {
+    std::string joined;
+    for (const auto& [key, value] : tuning) {
+        joined += (joined.empty() ? "" : ";") + key + "=" + value;
+    }
+    config.SetArnixValue("tune", joined);
+}
+
+std::string TunerKey(u64 title_id) {
+    return fmt::format("{:016X}", title_id);
+}
+} // Anonymous namespace
+
+void MainWindow::StartTuner(u64 title_id) {
+    namespace Tuner = FrontendCommon::GameTuner;
+    tuner_title_id = 0;
+    tuner_session = {};
+    if (title_id == 0 || config->ArnixValue("tuner") == "off") {
+        return;
+    }
+    auto& values = Settings::values;
+    {
+        const auto tuning = ReadTuning(*config);
+        const auto it = tuning.find(TunerKey(title_id));
+        tuner_state = Tuner::Parse(it != tuning.end() ? it->second : std::string{});
+    }
+    tuner_ceiling = static_cast<int>(values.resolution_setup.GetValue());
+    // A resolution the player set for this game is theirs: the tuner only reports on it.
+    tuner_resolution_free = values.resolution_setup.UsingGlobal();
+    if (tuner_resolution_free && tuner_state.resolution >= 0 &&
+        tuner_state.resolution < tuner_ceiling) {
+        values.resolution_setup.SetGlobal(false);
+        values.resolution_setup.SetValue(
+            static_cast<Settings::ResolutionSetup>(tuner_state.resolution));
+    }
+    tuner_resolution = static_cast<int>(values.resolution_setup.GetValue());
+    // The render thread (with the render follower's posted GPU ops and async read-backs) is
+    // tried only when the player left it off and global, and the CPU has the threads for it.
+    tuner_render_eligible = values.render_thread.UsingGlobal() && !values.render_thread.GetValue() &&
+                            std::thread::hardware_concurrency() >= 8 &&
+                            std::getenv("EDEN_NX2_RENDER_FOLLOWER") == nullptr;
+    if (tuner_render_eligible && (tuner_state.render_thread == 1 || tuner_state.render_trial)) {
+        values.render_thread.SetGlobal(false);
+        values.render_thread.SetValue(true);
+    }
+    tuner_title_id = title_id;
+    LOG_INFO(Frontend, "Arnix tuner {:016X}: {} (resolution {}, render thread {})", title_id,
+             Tuner::Serialize(tuner_state), tuner_resolution,
+             values.render_thread.GetValue() ? "on" : "off");
+}
+
+void MainWindow::SampleTuner(double fps, bool shaders_building) {
+    // Loading screens and shader builds say nothing about the resolution.
+    if (tuner_title_id != 0 && !shaders_building && fps >= 1.0) {
+        tuner_session.Add(fps);
+    }
+}
+
+void MainWindow::FinishTuner() {
+    namespace Tuner = FrontendCommon::GameTuner;
+    if (tuner_title_id == 0) {
+        return;
+    }
+    const u64 title_id = std::exchange(tuner_title_id, 0);
+    auto outcome = Tuner::Update(tuner_state, tuner_session, tuner_resolution,
+                                 tuner_resolution_free ? tuner_ceiling : tuner_resolution,
+                                 tuner_render_eligible);
+    if (!tuner_resolution_free && outcome.next.resolution != tuner_state.resolution) {
+        outcome.next.resolution = tuner_state.resolution;
+        outcome.note.clear();
+    }
+    if (outcome.next != tuner_state) {
+        auto tuning = ReadTuning(*config);
+        tuning[TunerKey(title_id)] = Tuner::Serialize(outcome.next);
+        WriteTuning(*config, tuning);
+    }
+    if (!outcome.note.empty()) {
+        LOG_INFO(Frontend, "Arnix tuner {:016X}: {}", title_id, outcome.note);
+        statusBar()->showMessage(tr("Arnix tuned this game for next time: %1")
+                                     .arg(QString::fromStdString(outcome.note)),
+                                 10000);
+    }
+}
+
 void MainWindow::OnUpdatesFolderSettings() {
     const QString current = QString::fromStdString(config->ArnixValue("updates_dir"));
     const QString explain =
@@ -8357,6 +8477,9 @@ void MainWindow::UpdateStatusBar() {
     }
     session_status_text = status.join(QStringLiteral(" · "));
     const bool at_target = limited && std::abs(results.emulation_speed * 100.0 - speed_limit) < 3.0;
+    if (limited && speed_limit == 100 && QtCommon::emu_thread->IsRunning()) {
+        SampleTuner(results.average_game_fps, shaders_building > 0);
+    }
     ingame_bar->SetSpeedStatus(!limited           ? tr("Speed unlocked")
                                : speed_limit != 100 ? tr("Speed %1%").arg(speed_limit)
                                                     : QString{});

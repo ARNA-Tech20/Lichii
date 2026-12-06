@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "frontend_common/game_tuner.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -437,6 +438,10 @@ private slots:
     void OnUpdatesFolderSettings();
     /// Arnix: settings known to suit a game on this hardware, for this session only.
     void ApplyGameProfile(u64 title_id);
+    // Arnix tuner: per game resolution and render thread learned from each session's FPS.
+    void StartTuner(u64 title_id);
+    void SampleTuner(double fps, bool shaders_building);
+    void FinishTuner();
     void WatchUpdatesFolder();
     /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
     void AutoInstallUpdates(bool report);
@@ -708,6 +713,13 @@ private:
     /// Arnix: puts the Auto preset tier for the selected GPU into the global settings.
     int ApplyAutoPresetForThisPc();
     bool per_game_auto_preset = false;
+    u64 tuner_title_id = 0;
+    int tuner_resolution = 0;
+    int tuner_ceiling = 0;
+    bool tuner_resolution_free = false;
+    bool tuner_render_eligible = false;
+    FrontendCommon::GameTuner::State tuner_state;
+    FrontendCommon::GameTuner::Session tuner_session;
 
     // Whether emulation is currently running in Lichii.
     bool emulation_running = false;

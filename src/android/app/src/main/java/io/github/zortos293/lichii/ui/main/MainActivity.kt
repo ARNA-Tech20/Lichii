@@ -3,6 +3,7 @@
 
 package io.github.zortos293.lichii.ui.main
 
+import io.github.zortos293.lichii.utils.ArnixDriverHint
 import io.github.zortos293.lichii.utils.ArnixSharedSettings
 import io.github.zortos293.lichii.utils.ArnixAppUpdate
 import io.github.zortos293.lichii.utils.ArnixUpdates
@@ -168,6 +169,10 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
 
         if (!firstTimeSetup && NativeLibrary.isUpdateCheckerEnabled() && BooleanSetting.ENABLE_UPDATE_CHECKS.getBoolean()) {
              checkForUpdates()
+        }
+        // Arnix: after first-time setup, suggest a Turnip driver once on Adreno phones.
+        if (!firstTimeSetup) {
+            ArnixDriverHint.maybeShow(this, navHostFragment.navController)
         }
         setInsets()
         applyFullscreenPreference()
