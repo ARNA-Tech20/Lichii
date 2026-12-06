@@ -6200,7 +6200,7 @@ void MainWindow::OnInstallModPacks() {
         }
     }
     OnSaveConfig();
-    game_list->RefreshExternalContent();
+    game_list->RefreshContent();
 
     QString text = tr("Installed %1 add-ons for %2 games; %3 switched on.")
                        .arg(installed)
@@ -6311,7 +6311,7 @@ void MainWindow::OfferSixtyFpsCheat() {
         offer.title_id, "NX-60FPS-RES-GFX-Cheats");
     FrontendCommon::ApplyImportedAddonStates(result);
     OnSaveConfig();
-    game_list->RefreshExternalContent();
+    game_list->RefreshContent();
     QStringList on;
     for (const auto& mod : result.mods) {
         if (mod.enabled) {
