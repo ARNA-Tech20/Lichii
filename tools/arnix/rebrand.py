@@ -77,8 +77,12 @@ def rename(path: pathlib.Path, text: str) -> str:
 
 
 def asset_names(path: pathlib.Path, text: str) -> str:
-    # The release files the update checker looks for.
-    return re.sub(r'"lichii-(linux|windows|macos)', r'"arnix-\1', text)
+    # The release files have Arnix's name and come from Arnix's own releases.
+    text = re.sub(r'(?<=[/"])lichii-(?=(?:linux|windows|macos)\b|" \+)', "arnix-", text)
+    text = re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/" \+ ',
+                  "DownloadBase() + ", text)
+    return re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/(?=build-)',
+                  'DownloadBase() + "', text)
 
 
 def recolour(path: pathlib.Path, text: str) -> str:
