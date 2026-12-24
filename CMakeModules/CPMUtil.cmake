@@ -186,6 +186,18 @@ function(cpm_download url file)
         unset(args)
     endif()
 
+    # Arnix: git.eden-emu.dev refuses some CI machines, so this repository keeps a copy of the small
+    # files only it has. The hash is the one the download is checked against.
+    get_filename_component(mirror_name ${url} NAME)
+    set(mirror "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../externals/mirror/${mirror_name}")
+    if (argn_len GREATER 0 AND EXISTS "${mirror}")
+        file(SHA512 "${mirror}" mirror_hash)
+        if (mirror_hash STREQUAL hash)
+            file(COPY_FILE "${mirror}" "${file}")
+            return()
+        endif()
+    endif()
+
     foreach(i RANGE 5)
         file(DOWNLOAD ${url} ${file}
             ${args}
