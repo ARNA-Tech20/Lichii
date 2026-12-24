@@ -83,7 +83,7 @@ object ArnixUpdates {
                 when (InstallResult.from(NativeLibrary.installFileToNand(file.uri.toString()) { _, _ -> false })) {
                     InstallResult.Success, InstallResult.Overwrite -> installed++
                     InstallResult.BaseInstallAttempted -> baseGames += name
-                    InstallResult.Failure -> failed += name
+                    InstallResult.PartialFailure, InstallResult.Failure -> failed += name
                 }
                 done += stamp
             }
