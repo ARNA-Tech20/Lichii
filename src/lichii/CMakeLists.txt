@@ -45,6 +45,7 @@ endif()
 
 add_executable(lichii
     Info.plist
+    arnix_hardware.cpp
     about_dialog.cpp
     about_dialog.h
     compatibility_report.cpp

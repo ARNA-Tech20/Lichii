@@ -33,7 +33,7 @@ struct InGameControls {
     /// Null in builds without post-processing.
     QMenu* effects;
     /// Arnix: Fast, Balanced, Beautiful, Cartoon and Colour. Null without post-processing.
-    QMenu* look;
+    QMenu* look = nullptr;
     QAction* settings;
     QAction* decrease_volume;
     QAction* increase_volume;
@@ -59,10 +59,10 @@ struct InGameSummary {
     QString accuracy;
     QString anti_aliasing;
     QString effects;
-    QString look; ///< Arnix
     /// 0 Auto, 1 Low, 2 Mid, 3 High; -1 when the values match no preset.
     int preset = -1;
     bool preset_global = true;
+    QString look{}; ///< Arnix
 };
 
 /// The head of the Audio quick controls menu: a caption, the volume slider and its value.
@@ -92,8 +92,8 @@ public:
         QAction* frame_gen;
         QAction* turbo;
         QAction* effects;
-        QAction* speed_limit; ///< Arnix: framerate limit on/off, takes effect at once
-        QAction* mods;        ///< Arnix: the game's add-ons (60 FPS mods), apply at next start
+        QAction* speed_limit = nullptr; ///< Arnix: framerate limit on/off, takes effect at once
+        QAction* mods = nullptr; ///< Arnix: the game's add-ons (60 FPS mods), apply at next start
         InGameControls controls;
     };
 

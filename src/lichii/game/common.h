@@ -10,6 +10,7 @@
 #include <QStandardItemModel>
 #include <QStringList>
 
+#include "common/common_types.h"
 #include "qt_common/game_list/game_list_p.h"
 
 namespace Lichii {

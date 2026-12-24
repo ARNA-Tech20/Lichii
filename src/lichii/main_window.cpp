@@ -10316,9 +10316,9 @@ void MainWindow::UpdateInGameGraphicsSummary() {
         .anti_aliasing =
             text(ConfigurationShared::anti_aliasing_texts_map, values.anti_aliasing.GetValue()),
         .effects = effects,
-        .look = look,
         .preset = preset == -1 ? -1 : auto_preset && preset == auto_tier ? 0 : preset + 1,
         .preset_global = preset_global,
+        .look = look,
     };
     ingame_menu->SetSummary(summary);
 }

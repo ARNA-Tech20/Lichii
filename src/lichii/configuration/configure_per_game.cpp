@@ -1524,8 +1524,8 @@ void ConfigurePerGame::AddPresetRow(int category) {
         if (index < 0 || std::cmp_greater_equal(index, devices.size())) {
             return 0;
         }
-        return Spotlight::SuggestedPresetTier(QString::fromStdString(devices[index].name),
-                                              devices[index].fsr4_capable);
+        // Arnix: the same Auto as the global settings (GPU type, VRAM, CPU and RAM).
+        return Spotlight::SuggestedPresetTier(&devices[index]);
     };
 
     auto* choices = new QComboBox(this);
