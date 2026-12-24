@@ -4,7 +4,7 @@
     {
       "icon": "gamepad",
       "title": "Enjin terkini daripada Lichii",
-      "body": "Semua perubahan Lichii sehingga 24 Disember: shader dibina lebih laju, kurang kerja CPU dalam banyak game, dan pembaikan untuk Hogwarts Legacy, Super Mario Galaxy 2, Minecraft, Metroid Prime 4, Pokémon Legends: Z-A, Mario Kart 8 Deluxe dan banyak lagi. OpenGL sudah dibuang; tetapan anda bertukar ke Vulkan sendiri."
+      "body": "Semua perubahan Lichii sehingga 24 Disember: shader dibina lebih laju, kurang kerja CPU dalam banyak game, dan pembaikan untuk Hogwarts Legacy, Super Mario Galaxy 2, Minecraft, Metroid Prime 4, Pokémon Legends: Z-A, Mario Kart 8 Deluxe dan banyak lagi. Satu punca crash pada GPU AMD RDNA3 di Windows juga dibaiki. OpenGL sudah dibuang; tetapan anda bertukar ke Vulkan sendiri."
     },
     {
       "icon": "cpu",
@@ -19,7 +19,7 @@
     {
       "icon": "clock",
       "title": "Penjimat bateri dengan pilihan",
-      "body": "Tools → Battery Saver: Off, Balanced (tanpa frame generation, resolusi turun satu tahap) atau Longest battery (Balanced dan 30 FPS). Lalai kini Balanced, jadi game 60 FPS kekal 60 FPS atas bateri."
+      "body": "Tools → Battery Saver: Off, Balanced (tanpa frame generation, resolusi turun satu tahap) atau Longest battery (Balanced dan 30 FPS). Lalai kini Balanced, jadi game 60 FPS tidak lagi dihadkan kepada 30 FPS atas bateri."
     },
     {
       "icon": "bug",
