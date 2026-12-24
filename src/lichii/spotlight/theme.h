@@ -22,7 +22,8 @@ bool IsLight();
 void SetLight(bool light);
 
 /// How far the background surfaces move away from the look's black or white: below 0 deeper,
-/// 0 the design's own, up to 100 a dark grey (Dark) or a soft grey (Light).
+/// 0 the design's own, up to 100 a dark grey (Dark) or a soft grey (Light). Every surface moves
+/// with it: windows, settings, menus, dialogs and overlays.
 inline constexpr int MinBackgroundTone = -25;
 inline constexpr int MaxBackgroundTone = 100;
 int BackgroundTone();
@@ -39,6 +40,16 @@ QColor Surface(QRgb dark, QRgb light);
 inline QColor WithAlpha(QColor color, int alpha) {
     color.setAlpha(alpha);
     return color;
+}
+inline QColor BlendOver(const QColor& foreground, const QColor& background) {
+    const int alpha = foreground.alpha();
+    if (alpha >= 255) {
+        return foreground;
+    }
+    const int inverse = 255 - alpha;
+    return QColor((foreground.red() * alpha + background.red() * inverse + 127) / 255,
+                  (foreground.green() * alpha + background.green() * inverse + 127) / 255,
+                  (foreground.blue() * alpha + background.blue() * inverse + 127) / 255);
 }
 inline QColor Window() { return Surface(0x071216, 0xf2f8f7); }
 inline QColor WindowBottom() { return Surface(0x08161a, 0xf2f8f7); }
@@ -96,11 +107,13 @@ inline QColor ControllerBody() { return Pick(0x343745, 0xdad3e0); }
 inline QColor ControllerButton() { return Pick(0x262833, 0xc5bccd); }
 inline QColor ControllerButtonDeep() { return Pick(0x1c1e27, 0xb5a9c0); }
 inline QColor ControllerSlider() { return Pick(0x444756, 0xc1b8ca); }
-inline QColor ControllerSliderArrow() { return Pick(0x0f1016, 0x2f2739); }
+inline QColor ControllerSliderArrow() { return Pick(0x0b181c, 0x2f2739); }
 inline QColor CloseHover() { return Pick(0xe5484d, 0xa62c35); }
 inline QColor OnClose() { return QColor(0xff, 0xff, 0xff); }
-inline QColor Hud() { return WithAlpha(Pick(0x08090d, 0xfdfbfe), IsLight() ? 0xee : 0xb8); }
-inline QColor HudSolid() { return WithAlpha(Pick(0x08090d, 0xfdfbfe), IsLight() ? 0xf5 : 0xdb); }
+inline QColor Hud() { return WithAlpha(Surface(0x08090d, 0xfbfefd), IsLight() ? 0xee : 0xb8); }
+inline QColor HudSolid() {
+    return WithAlpha(Surface(0x08090d, 0xfbfefd), IsLight() ? 0xf5 : 0xdb);
+}
 inline QColor DialogScrim() { return QColor(0x07, 0x08, 0x0b, IsLight() ? 0x66 : 0xb8); }
 inline QColor Shadow() { return QColor(0, 0, 0, IsLight() ? 0x40 : 0x73); }
 /// The edge of a frameless window, as faint as the Windows 11 border.

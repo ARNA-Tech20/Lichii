@@ -98,7 +98,7 @@ void EndOnX11ConnectionLoss(QtMsgType type, const QMessageLogContext& context,
         std::fprintf(stderr, "%s\n", text.constData());
     }
     if (IsX11LossFollowedByExit(type, context, message)) {
-        std::fputs("Lichii: X server connection lost, ending the process without exit handlers\n",
+        std::fputs("Arnix: X server connection lost, ending the process without exit handlers\n",
                    stderr);
         std::fflush(stderr);
         std::_Exit(1);
@@ -163,7 +163,7 @@ static void PrintInformation(const std::string& text) {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (out == nullptr || out == INVALID_HANDLE_VALUE || GetFileType(out) == FILE_TYPE_UNKNOWN) {
         if (!AttachConsole(ATTACH_PARENT_PROCESS) || !freopen("CONOUT$", "w", stdout)) {
-            MessageBoxW(nullptr, Common::UTF8ToUTF16W(text).c_str(), L"Lichii",
+            MessageBoxW(nullptr, Common::UTF8ToUTF16W(text).c_str(), L"Arnix",
                         MB_OK | MB_ICONINFORMATION);
             return;
         }
@@ -246,15 +246,11 @@ int main(int argc, char* argv[]) {
 #endif
 
     bool has_broken_vulkan = false;
-    bool is_child = false;
-    if (CheckEnvVars(&is_child)) {
+    if (CheckEnvVars()) {
         return 0;
     }
 
-    if (StartupChecks(argv[0], &has_broken_vulkan,
-                      Settings::values.perform_vulkan_check.GetValue())) {
-        return 0;
-    }
+    StartupChecks(argv[0], &has_broken_vulkan, Settings::values.perform_vulkan_check.GetValue());
 
 #ifdef LICHII_CRASH_DUMPS
     Breakpad::InstallCrashHandler();
@@ -322,9 +318,6 @@ int main(int argc, char* argv[]) {
     // Disables the "?" button on all dialogs. Disabled by default on Qt6.
     QCoreApplication::setAttribute(Qt::AA_DisableWindowContextHelpButton);
 #endif
-
-    // Enables the core to make the qt created contexts current on std::threads
-    QCoreApplication::setAttribute(Qt::AA_DontCheckOpenGLContextThreadAffinity);
 
 #ifdef _WIN32
     // A native window (the render widget's, for the graphics surface) would otherwise make its

@@ -586,27 +586,31 @@ void ToggleSlowMode() {
 }
 
 CpuClock GuestCpuClock() {
-    return Common::Nextendo::GameOnlineEnabled() ? CpuClock::Normal : values.cpu_clock.GetValue();
+    return Common::Nextendo::GameOnlineSupported() ? CpuClock::Normal : values.cpu_clock.GetValue();
 }
 
 bool SyncCoreSpeedEnabled() {
-    return !Common::Nextendo::GameOnlineEnabled() && values.sync_core_speed.GetValue();
+    return !Common::Nextendo::GameOnlineSupported() && values.sync_core_speed.GetValue();
 }
 
 FramePacingMode HostFramePacingMode() {
     return OnlineSpeedLocked() ? FramePacingMode::Target_Auto : values.frame_pacing_mode.GetValue();
 }
 
-bool IsOpenGL() {
-    const auto backend = Settings::values.renderer_backend.GetValue();
-    switch (backend) {
-    case RendererBackend::OpenGL_GLSL:
-    case RendererBackend::OpenGL_GLASM:
-    case RendererBackend::OpenGL_SPIRV:
-        return true;
-    default:
-        return false;
+u32 HostFrameRateCap(bool switch_2) {
+    switch (HostFramePacingMode()) {
+    case FramePacingMode::Target_30:
+        return 30;
+    case FramePacingMode::Target_60:
+        return 60;
+    case FramePacingMode::Target_90:
+        return 90;
+    case FramePacingMode::Target_120:
+        return 120;
+    case FramePacingMode::Target_Auto:
+        break;
     }
+    return switch_2 || OnlineSpeedLocked() ? 0 : values.fps_limit.GetValue();
 }
 
 } // namespace Settings

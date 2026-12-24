@@ -45,38 +45,41 @@ object ArnixSaveSync {
     }
 
     /** Called on the emulation thread before the game boots. */
-    fun beforeGame(activity: Activity?, programId: String) = sync(activity, programId, true)
+    fun beforeGame(context: Context, activity: Activity?, programId: String) =
+        sync(context, activity, programId, true)
 
     /** Called on the emulation thread after the game stopped. */
-    fun afterGame(activity: Activity?, programId: String) = sync(activity, programId, false)
+    fun afterGame(context: Context, activity: Activity?, programId: String) =
+        sync(context, activity, programId, false)
 
-    private fun sync(activity: Activity?, programId: String, starting: Boolean) {
-        activity ?: return
-        val tree = treeUri(activity) ?: return
+    private fun sync(context: Context, activity: Activity?, programId: String, starting: Boolean) {
+        val tree = treeUri(context) ?: return
         val titleId = programId.toULongOrNull()?.takeIf { it != 0UL } ?: return
         val name = "%016X".format(titleId.toLong())
         try {
-            val shared = sharedFolder(activity, tree) ?: return
-            val mirror = File(activity.filesDir, "arnix_sync_mirror")
+            val shared = sharedFolder(context, tree) ?: return
+            val mirror = File(context.filesDir, "arnix_sync_mirror")
             val mirrorGame = File(mirror, name)
             mirrorGame.deleteRecursively()
-            shared.findFile(name)?.let { copyIn(activity, it, mirrorGame) }
+            shared.findFile(name)?.let { copyIn(context, it, mirrorGame) }
 
             var reply = NativeLibrary.arnixSyncSave(mirror.path, programId, starting, 0).split("|", limit = 4)
             if (reply[0] == "3") {
-                val choice = askConflict(activity, reply[1], reply[2].toLongOrNull() ?: 0L)
+                // Both saves changed: only the player can choose. Without a screen to ask on, keep
+                // both as they are and ask next time.
+                val choice = if (activity == null) 0 else askConflict(activity, reply[1], reply[2].toLongOrNull() ?: 0L)
                 if (choice == 0) return
                 reply = NativeLibrary.arnixSyncSave(mirror.path, programId, starting, choice)
                     .split("|", limit = 4)
             }
             when (reply[0]) {
-                "1" -> copyOut(activity, mirrorGame, shared, name)
-                "2" -> toast(activity, activity.getString(R.string.arnix_sync_took_newer, reply[1]))
-                "-1" -> toast(activity, activity.getString(R.string.arnix_sync_failed, reply[3]))
+                "1" -> copyOut(context, mirrorGame, shared, name)
+                "2" -> toast(context, context.getString(R.string.arnix_sync_took_newer, reply[1]))
+                "-1" -> toast(context, context.getString(R.string.arnix_sync_failed, reply[3]))
             }
         } catch (e: Exception) {
             Log.error("[ArnixSaveSync] ${e.message}")
-            toast(activity, activity.getString(R.string.arnix_sync_failed, e.message ?: ""))
+            toast(context, context.getString(R.string.arnix_sync_failed, e.message ?: ""))
         }
     }
 
@@ -147,10 +150,11 @@ object ArnixSaveSync {
                 .setCancelable(false)
                 .show()
         }
-        latch.await()
+        // Android can destroy the screen without dismissing the question.
+        latch.await(3, java.util.concurrent.TimeUnit.MINUTES)
         return choice
     }
 
-    private fun toast(activity: Activity, text: String) =
-        activity.runOnUiThread { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }
+    private fun toast(context: Context, text: String) =
+        context.mainExecutor.execute { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
 }

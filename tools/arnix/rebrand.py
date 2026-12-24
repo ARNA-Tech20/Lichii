@@ -29,6 +29,7 @@ COLOURS = [
     "src/qt_common/**/*.cpp", "src/tests/qt_*/**/*.cpp",
     "dist/qt_themes/lichii/svg/*.svg",
 ]
+ASSETS = ["src/tests/common/update_checker.cpp"]
 # Lichii's own services, credits and keys that are stored or read elsewhere keep their name.
 KEEP = re.compile(r"zortos|github\.com|https?://|X-Lichii|User-Agent|LICHII|iiDB API Key|\[Lichii\]|\"Lichii/")
 KEEP_LINE = re.compile(r"setApplicationName|setOrganizationName")
@@ -75,6 +76,11 @@ def rename(path: pathlib.Path, text: str) -> str:
                    for part in parts)
 
 
+def asset_names(path: pathlib.Path, text: str) -> str:
+    # The release files the update checker looks for.
+    return re.sub(r'"lichii-(linux|windows|macos)', r'"arnix-\1', text)
+
+
 def recolour(path: pathlib.Path, text: str) -> str:
     for old, new in ACCENTS.items():
         text = re.sub(rf"(#|0x|#[0-9a-fA-F]{{2}}){old}\b", rf"\g<1>{new}", text, flags=re.I)
@@ -92,7 +98,7 @@ def main() -> int:
     check = "--check" in sys.argv[1:]
     root = pathlib.Path(args[0] if args else ".")
     changed = []
-    for globs, change in ((TEXT, rename), (COLOURS, recolour)):
+    for globs, change in ((TEXT, rename), (COLOURS, recolour), (ASSETS, asset_names)):
         for path in sorted({p for glob in globs for p in root.glob(glob)}):
             before = path.read_bytes().decode("utf-8")
             after = change(path, before)

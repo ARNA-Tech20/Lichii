@@ -3,12 +3,15 @@
 
 package io.github.zortos293.lichii.ui.main
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import io.github.zortos293.lichii.utils.ArnixDriverHint
 import io.github.zortos293.lichii.utils.ArnixSharedSettings
 import io.github.zortos293.lichii.utils.ArnixAppUpdate
 import io.github.zortos293.lichii.utils.ArnixUpdates
 import android.content.Intent
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -19,6 +22,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -42,7 +46,6 @@ import io.github.zortos293.lichii.model.DriverViewModel
 import io.github.zortos293.lichii.model.GamesViewModel
 import io.github.zortos293.lichii.model.HomeViewModel
 import android.os.Build
-import io.github.zortos293.lichii.model.TaskViewModel
 import io.github.zortos293.lichii.utils.*
 import io.github.zortos293.lichii.utils.ViewUtils.setVisible
 import androidx.core.content.edit
@@ -66,7 +69,6 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
 
     private val homeViewModel: HomeViewModel by viewModels()
     private val gamesViewModel: GamesViewModel by viewModels()
-    private val taskViewModel: TaskViewModel by viewModels()
     private val addonViewModel: AddonViewModel by viewModels()
     private val driverViewModel: DriverViewModel by viewModels()
 
@@ -74,6 +76,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
 
     private val CHECKED_DECRYPTION = "CheckedDecryption"
     private var checkedDecryption = false
+    private var darkBackdrop = false
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(LichiiApplication.applyLanguage(base))
@@ -81,11 +84,34 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { !DirectoryInitialization.areDirectoriesReady }
 
         ThemeHelper.ThemeChangeListener(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            val firstSetup = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                .getBoolean(Settings.PREF_FIRST_APP_LAUNCH, true)
+            if (!firstSetup) {
+                val deadline = android.os.SystemClock.uptimeMillis() + 1200
+                splashScreen.setKeepOnScreenCondition {
+                    gamesViewModel.isReloading.value && gamesViewModel.games.value.isEmpty() &&
+                        android.os.SystemClock.uptimeMillis() < deadline
+                }
+            }
+            splashScreen.setOnExitAnimationListener { splash ->
+                val backdrop = ColorDrawable(getColor(R.color.panorama_background)).apply { alpha = 0 }
+                splash.view.foreground = backdrop
+                AnimatorSet().apply {
+                    playSequentially(
+                        ObjectAnimator.ofInt(backdrop, "alpha", 0, 255),
+                        ObjectAnimator.ofFloat(splash.view, View.ALPHA, 1f, 0f)
+                    )
+                    duration = 90
+                    doOnEnd { splash.remove() }
+                    start()
+                }
+            }
+        }
         NativeLibrary.initMultiplayer()
 
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -221,7 +247,6 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
 
     private fun downloadAndInstallUpdate(release: NativeLibrary.UpdateResult) {
         CoroutineScope(Dispatchers.IO).launch {
-            val packageId = applicationContext.packageName
             val asset = release.assets[0]
             val artifact = asset.split("/").last()
             val apkFile = File(cacheDir, "update-$artifact.apk")
@@ -325,6 +350,18 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
     }
 
     private fun setUpNavigation(navController: NavController) {
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            darkBackdrop = themeId == R.style.Theme_Lichii_Panorama ||
+                destination.id == R.id.firstTimeSetupFragment || destination.id == R.id.panoramaFragment ||
+                destination.id == R.id.gamesFragment || destination.id == R.id.homeSettingsFragment ||
+                destination.id == R.id.perGamePropertiesFragment
+            if (darkBackdrop) {
+                useDarkBackdrop()
+            } else {
+                ThemeHelper.setThemeMode(this)
+            }
+            binding.navigationBarShade.visibility = if (darkBackdrop) View.GONE else View.VISIBLE
+        }
         val firstTimeSetup = PreferenceManager.getDefaultSharedPreferences(applicationContext)
             .getBoolean(Settings.PREF_FIRST_APP_LAUNCH, true)
 
@@ -357,6 +394,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
     override fun onResume() {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
+        if (darkBackdrop) useDarkBackdrop()
         applyFullscreenPreference()
         // Arnix: newer Arnix APK, and settings the PC changed.
         ArnixAppUpdate.check(this, report = false)
@@ -414,6 +452,12 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
                 }
             }
         }
+    }
+
+    private fun useDarkBackdrop() {
+        val bars = WindowCompat.getInsetsController(window, binding.root)
+        bars.isAppearanceLightStatusBars = false
+        bars.isAppearanceLightNavigationBars = false
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
