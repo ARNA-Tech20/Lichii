@@ -23,6 +23,9 @@ set_property(TARGET lichii-android PROPERTY IMPORTED_LOCATION ${FFmpeg_LIBRARY_D
 
 target_link_libraries(lichii-android PRIVATE audio_core common core input_common frontend_common video_core)
 target_link_libraries(lichii-android PRIVATE android camera2ndk jnigraphics log)
+# Arnix: the prebuilt static SDL3 keeps its OpenGL ES renderer, whose functions came with the
+# OpenGL backend until Lichii removed it.
+target_link_libraries(lichii-android PRIVATE EGL GLESv1_CM GLESv2)
 if (ARCHITECTURE_arm64)
     target_link_libraries(lichii-android PRIVATE adrenotools)
 endif()
