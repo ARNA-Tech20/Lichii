@@ -19,10 +19,13 @@ std::string Format(const char* pattern, Args... args) {
 
 // Settings::ResolutionSetup: Res1_2X 1, Res3_4X 2, Res1X 3, Res3_2X 5, Res2X 6, Res3X 7.
 constexpr std::array<int, 6> Steps{1, 2, 3, 5, 6, 7};
-constexpr u32 MinSamples = 120;      // A minute of play
-constexpr double SlowShare = 0.15;   // Over 15% of the time under target: step down
-constexpr double RoomShare = 0.02;   // Under 2%: room to step back up
-constexpr double RenderGain = 1.03;  // The render thread must be 3% faster to stay
+constexpr u32 MinSamples = 120;    // A minute of play on the PC, two on Android
+constexpr double StepDownAt = 0.15; // Under target for over 15% of the time: step down
+constexpr double StepUpAt = 0.02;   // For under 2%: room to step back up
+// A step down stays when it gave 4% more FPS or cut the slow time by a third.
+constexpr double FpsGain = 1.04;
+constexpr double SlowGain = 0.67;
+constexpr int HoldSessions = 10;
 
 const char* ResolutionName(int resolution) {
     switch (resolution) {
@@ -50,22 +53,51 @@ void Session::Add(double fps) {
     fps_sum += fps;
     below_28 += fps < 28 ? 1 : 0;
     below_55 += fps < 55 ? 1 : 0;
+    at_30 += fps >= 29 && fps <= 31 ? 1 : 0;
     from_50 += fps >= 50 ? 1 : 0;
 }
 
+double Session::AverageFps() const {
+    return samples == 0 ? 0.0 : fps_sum / samples;
+}
+
+int Session::Target() const {
+    return from_50 * 4 >= samples ? 60 : 30;
+}
+
+double Session::SlowShare() const {
+    if (samples == 0) {
+        return 0.0;
+    }
+    if (Target() == 30) {
+        return static_cast<double>(below_28) / samples;
+    }
+    // A frame rate that falls passes through 30; one that is capped stays there.
+    const u32 capped = at_30 * 4 >= samples ? at_30 : 0;
+    return static_cast<double>(below_55 - capped) / samples;
+}
+
 std::string Serialize(const State& state) {
-    return Format("%d %d %d %.4f", state.resolution, state.render_thread,
-                  state.render_trial ? 1 : 0, state.base_speed);
+    return Format("v2 %d %d %.2f %.4f %d %d %d", state.resolution, state.from, state.from_fps,
+                  state.from_slow, state.hold_down, state.hold_up, state.raised ? 1 : 0);
 }
 
 State Parse(const std::string& text) {
     State state;
-    int resolution = 0, render = 0, trial = 0;
-    double base = 0;
-    if (std::sscanf(text.c_str(), "%d %d %d %lf", &resolution, &render, &trial, &base) == 4 &&
-        resolution >= -1 && resolution <= 12 && render >= -1 && render <= 1 && base >= 0 &&
-        base < 1000) {
-        state = {resolution, render, trial == 1, base};
+    int raised = 0;
+    if (std::sscanf(text.c_str(), "v2 %d %d %lf %lf %d %d %d", &state.resolution, &state.from,
+                    &state.from_fps, &state.from_slow, &state.hold_down, &state.hold_up,
+                    &raised) != 7) {
+        return {};
+    }
+    state.raised = raised == 1;
+    const auto resolution_ok = [](int value) { return value >= -1 && value <= 12; };
+    const auto hold_ok = [](int value) { return value >= 0 && value <= HoldSessions; };
+    if (!resolution_ok(state.resolution) || !resolution_ok(state.from) ||
+        !(state.from_fps >= 0 && state.from_fps < 1000) ||
+        !(state.from_slow >= 0 && state.from_slow <= 1) || !hold_ok(state.hold_down) ||
+        !hold_ok(state.hold_up)) {
+        return {};
     }
     return state;
 }
@@ -83,45 +115,61 @@ int StepResolution(int resolution, int direction) {
     return Steps[static_cast<size_t>(index)];
 }
 
-Outcome Update(const State& state, const Session& session, int current, int ceiling,
-               bool render_eligible) {
+Outcome Update(const State& state, const Session& session, int current, const Limits& limits) {
     Outcome out{state, {}};
     if (session.samples < MinSamples) {
         return out;
     }
-    const double speed = session.fps_sum / session.samples;
-    const bool targets_60 = session.from_50 * 4 >= session.samples;
-    const double slow =
-        static_cast<double>(targets_60 ? session.below_55 : session.below_28) / session.samples;
+    const double fps = session.AverageFps();
+    const double slow = session.SlowShare();
+    State& next = out.next;
+    next.hold_down = std::max(0, next.hold_down - 1);
+    next.hold_up = std::max(0, next.hold_up - 1);
+    const auto move_to = [&](int resolution) {
+        next.resolution = resolution >= limits.ceiling ? -1 : resolution;
+    };
 
-    // The render thread test takes two sessions at the same resolution, so the resolution
-    // waits until it is decided.
-    if (render_eligible && state.render_thread == -1) {
-        if (!state.render_trial) {
-            out.next.base_speed = speed;
-            out.next.render_trial = true;
-            out.note = "next session tries the render thread";
-        } else {
-            const bool keep = speed > state.base_speed * RenderGain;
-            out.next.render_thread = keep ? 1 : 0;
-            out.next.render_trial = false;
-            out.note = Format("render thread %s (%.1f vs %.1f FPS)", keep ? "kept" : "left off",
-                              speed, state.base_speed);
+    // Did the last step down pay for itself?
+    if (state.from > current) {
+        next.from = -1;
+        const bool helped = fps > state.from_fps * FpsGain || slow < state.from_slow * SlowGain;
+        if (!helped) {
+            const int back = std::min(state.from, limits.ceiling);
+            move_to(back);
+            next.hold_down = HoldSessions;
+            next.raised = false;
+            out.note = Format("resolution %s -> %s, since %s was no faster (%.0f vs %.0f FPS)",
+                              ResolutionName(current), ResolutionName(back),
+                              ResolutionName(current), fps, state.from_fps);
+            return out;
         }
-        return out;
+    } else {
+        next.from = -1;
     }
 
-    int next = current;
-    if (slow > SlowShare) {
-        next = StepResolution(current, -1);
-    } else if (slow < RoomShare && current < ceiling) {
-        next = std::min(StepResolution(current, +1), ceiling);
+    int target = current;
+    if (slow > StepDownAt && next.hold_down == 0 && current > limits.floor) {
+        target = std::max(StepResolution(current, -1), limits.floor);
+        if (state.raised) {
+            // Up was one step too far: the resolution below it is known to be good.
+            next.hold_up = HoldSessions;
+        } else {
+            next.from = current;
+            next.from_fps = fps;
+            next.from_slow = slow;
+        }
+        next.raised = false;
+    } else if (slow < StepUpAt && next.hold_up == 0 && current < limits.ceiling) {
+        target = std::min(StepResolution(current, +1), limits.ceiling);
+        next.raised = true;
+    } else if (slow <= StepDownAt) {
+        next.raised = false; // This resolution holds
     }
-    if (next != current) {
-        out.next.resolution = next >= ceiling ? -1 : next;
+    if (target != current) {
+        move_to(target);
         out.note = Format("resolution %s -> %s (%.0f%% of the time under %d FPS)",
-                          ResolutionName(current), ResolutionName(next), slow * 100,
-                          targets_60 ? 60 : 30);
+                          ResolutionName(current), ResolutionName(target), slow * 100,
+                          session.Target());
     }
     return out;
 }

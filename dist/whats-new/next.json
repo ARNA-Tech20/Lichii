@@ -1,45 +1,45 @@
 {
-  "summary": "Arnix kini menala setiap game sendiri, menjimatkan bateri handheld dan memberi laporan stutter selepas bermain.",
+  "summary": "Lebih 1,500 commit pembaikan Lichii digabungkan, dan ciri Arnix yang belum betul dibaiki: penala, mula selamat, kongsi shader dan penjimat bateri.",
   "changes": [
     {
-      "icon": "cpu",
-      "title": "Penala auto (PC dan Android)",
-      "body": "Arnix merekod FPS setiap kali anda main. Jika game kerap perlahan, resolusi diturunkan untuk sesi seterusnya, dan dinaikkan semula sehingga tetapan anda bila ada ruang. Di PC, render thread juga diuji sekali dan dikekalkan hanya jika lebih laju. Tutup di Tools → Auto-Tune Games."
+      "icon": "gamepad",
+      "title": "Enjin terkini daripada Lichii",
+      "body": "Semua perubahan Lichii sehingga 24 Disember: shader dibina lebih laju, kurang kerja CPU dalam banyak game, dan pembaikan untuk Hogwarts Legacy, Super Mario Galaxy 2, Minecraft, Metroid Prime 4, Pokémon Legends: Z-A, Mario Kart 8 Deluxe dan banyak lagi. OpenGL sudah dibuang; tetapan anda bertukar ke Vulkan sendiri."
     },
     {
-      "icon": "clock",
-      "title": "Laporan stutter",
-      "body": "Hidupkan Tools → Stutter Report After Each Game. Selepas game ditutup, Arnix tunjuk FPS purata, berapa banyak frame lewat dan punca utamanya, dengan butang untuk menyalin laporan."
+      "icon": "cpu",
+      "title": "Penala yang lebih bijak",
+      "body": "Resolusi yang lebih rendah kini mesti terbukti membantu. Jika FPS tidak naik, gambar yang lebih tajam dikembalikan. Game yang memang terkunci pada 30 FPS tidak lagi dianggap perlahan, dan di PC resolusi tidak turun bawah 0.75x."
     },
     {
       "icon": "apps",
-      "title": "Penjimat bateri handheld",
-      "body": "Bila OneXPlayer atau handheld lain tidak dicas, game dihadkan kepada 30 FPS, frame generation ditutup dan resolusi turun satu tahap. Semua kembali seperti biasa bila dicas."
+      "title": "Penala Android kini benar-benar berfungsi",
+      "body": "Dahulu FPS hanya diukur bila paparan FPS dihidupkan. Kini ia diukur sentiasa. Tetapan Arnix juga ada kumpulannya sendiri dalam Settings, dan permainan tidak lagi terputus bila skrin dicipta semula."
+    },
+    {
+      "icon": "clock",
+      "title": "Penjimat bateri dengan pilihan",
+      "body": "Tools → Battery Saver: Off, Balanced (tanpa frame generation, resolusi turun satu tahap) atau Longest battery (Balanced dan 30 FPS). Lalai kini Balanced, jadi game 60 FPS kekal 60 FPS atas bateri."
     },
     {
       "icon": "bug",
-      "title": "Mula selamat selepas crash",
-      "body": "Jika game tertutup sendiri semasa dibuka, kali seterusnya Arnix mulakannya tanpa render thread, frame generation, kesan post-processing dan resolusi tinggi, untuk sesi itu sahaja."
+      "title": "Mula selamat tanpa amaran palsu",
+      "body": "Membatalkan pilihan profil atau menghentikan game sendiri tidak lagi dikira sebagai crash, dan mesejnya tidak lagi menahan game daripada bermula."
     },
     {
       "icon": "layers",
-      "title": "Kongsi cache shader",
-      "body": "Melalui folder Save Sync, shader yang sudah dibina pada satu PC dibawa ke PC lain dengan kad grafik yang sama, jadi kurang stutter pada kali pertama."
+      "title": "Kongsi cache shader digabungkan",
+      "body": "Shader daripada dua PC kini digabungkan, bukan fail yang lebih besar menggantikan yang lain. Cache daripada versi lama tidak boleh menimpa yang baharu."
     },
     {
       "icon": "image",
-      "title": "Skrin 75/144/165 Hz",
-      "body": "Pada skrin yang kadar segar semulanya bukan gandaan 30, Arnix guna VSync FIFO Relaxed supaya gerakan lebih licin, terutama dengan FreeSync atau G-Sync."
-    },
-    {
-      "icon": "gamepad",
-      "title": "Gyro pada handheld",
-      "body": "Bila ada pengawal yang menyokong gerakan (contohnya DualShock 4 daripada Handheld Companion), Arnix memilihnya dahulu untuk pemain 1."
+      "title": "Laporan stutter tidak menghalang",
+      "body": "Laporan dibuka di sebelah library, jadi anda boleh terus mula game seterusnya, dan ia juga keluar bila bermain atas bateri."
     },
     {
       "icon": "download",
-      "title": "Driver Turnip (Android)",
-      "body": "Pada telefon Adreno, Arnix mencadangkan driver Turnip sekali dan membuka senarai driver dengan versi yang sesuai sudah ditanda."
+      "title": "Saluran kemas kini",
+      "body": "Stable dan Test kini ada dalam Settings → General → Updates. Jika anda belum memilih, anda menerima semua build (Test)."
     }
   ]
 }

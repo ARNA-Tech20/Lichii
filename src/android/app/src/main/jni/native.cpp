@@ -208,6 +208,35 @@ bool EmulationSession::IsPaused() const {
     return m_is_running && m_is_paused;
 }
 
+namespace {
+// Arnix tuner on Android: the same per game resolution learning as on PC
+// (frontend_common/game_tuner.h), kept to this session through
+// Settings::values.arnix_resolution_override so the per game config never saves it.
+std::mutex g_tuner_mutex;
+bool g_tuner_active = false;
+FrontendCommon::GameTuner::State g_tuner_state;
+FrontendCommon::GameTuner::Session g_tuner_session;
+std::chrono::steady_clock::time_point g_tuner_sampled;
+
+/// Counts one FPS reading. Loading screens and shader builds say nothing about the resolution.
+void SampleTuner(const Core::PerfStatsResults& results, int shaders_building) {
+    std::scoped_lock lock{g_tuner_mutex};
+    g_tuner_sampled = std::chrono::steady_clock::now();
+    if (g_tuner_active && shaders_building == 0 && results.average_game_fps >= 1.0 &&
+        Settings::values.use_speed_limit.GetValue() && Settings::SpeedLimit() == 100) {
+        g_tuner_session.Add(results.average_game_fps);
+    }
+}
+
+/// Reading the FPS starts the count over, so there is one reader: the FPS overlay while it is
+/// shown, else the emulation thread.
+bool TunerNeedsSample() {
+    std::scoped_lock lock{g_tuner_mutex};
+    return g_tuner_active &&
+           std::chrono::steady_clock::now() - g_tuner_sampled > std::chrono::milliseconds{1500};
+}
+} // Anonymous namespace
+
 const Core::PerfStatsResults& EmulationSession::PerfStats() {
     m_perf_stats = m_system.GetAndResetPerfStats();
     return m_perf_stats;
@@ -474,6 +503,8 @@ void EmulationSession::RunEmulation() {
                     break;
                 }
                 reload_title = std::exchange(m_pending_shader_cache_title, std::nullopt);
+            } else if (!m_is_paused && TunerNeedsSample()) {
+                SampleTuner(m_system.GetAndResetPerfStats(), ShadersBuilding());
             }
         }
 
@@ -1034,21 +1065,12 @@ void Java_io_github_zortos293_lichii_NativeLibrary_initializeSystem(JNIEnv* env,
     EmulationSession::GetInstance().InitializeSystem(reload);
 }
 
-namespace {
-// Arnix tuner on Android: the same per game resolution learning as on PC
-// (frontend_common/game_tuner.h), kept to this session through
-// Settings::values.arnix_resolution_override so the per game config never saves it.
-std::mutex g_tuner_mutex;
-bool g_tuner_active = false;
-FrontendCommon::GameTuner::State g_tuner_state;
-FrontendCommon::GameTuner::Session g_tuner_session;
-} // Anonymous namespace
-
 void Java_io_github_zortos293_lichii_NativeLibrary_arnixTunerStart(JNIEnv* env, jobject jobj,
                                                                   jstring j_state) {
     std::scoped_lock lock{g_tuner_mutex};
     g_tuner_state = FrontendCommon::GameTuner::Parse(Common::Android::GetJString(env, j_state));
     g_tuner_session = {};
+    g_tuner_sampled = {};
     g_tuner_active = true;
     Settings::values.arnix_resolution_override = g_tuner_state.resolution;
     Settings::values.arnix_resolution_used = -1;
@@ -1066,7 +1088,13 @@ jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixTunerFinish(JNIEnv* e
     g_tuner_active = false;
     const int used = Settings::values.arnix_resolution_used;
     const int ceiling = Settings::values.arnix_resolution_ceiling;
-    auto outcome = Tuner::Update(g_tuner_state, g_tuner_session, used, ceiling, false);
+    // A phone's screen is small enough for 0.5x.
+    constexpr int Floor = static_cast<int>(Settings::ResolutionSetup::Res1_2X);
+    const auto outcome = Tuner::Update(g_tuner_state, g_tuner_session, used,
+                                       {.ceiling = ceiling, .floor = Floor});
+    LOG_INFO(Frontend, "Arnix tuner: {} samples, {:.1f} FPS, slow {:.0f}% of the time",
+             g_tuner_session.samples, g_tuner_session.AverageFps(),
+             g_tuner_session.SlowShare() * 100);
     if (!outcome.note.empty()) {
         LOG_INFO(Frontend, "Arnix tuner: {}", outcome.note);
     }
@@ -1085,15 +1113,8 @@ jdoubleArray Java_io_github_zortos293_lichii_NativeLibrary_getPerfStats(JNIEnv* 
         // Converting the structure into an array makes it easier to pass it to the frontend
         double stats[4] = {results.system_fps, results.average_game_fps, results.frametime,
                            results.emulation_speed};
-        {
-            std::scoped_lock lock{g_tuner_mutex};
-            auto& session = EmulationSession::GetInstance();
-            if (g_tuner_active && !session.IsPaused() &&
-                Settings::values.use_speed_limit.GetValue() && Settings::SpeedLimit() == 100 &&
-                session.System().GPU().ShaderNotify().ShadersBuilding() == 0 &&
-                results.average_game_fps >= 1.0) {
-                g_tuner_session.Add(results.average_game_fps);
-            }
+        if (auto& session = EmulationSession::GetInstance(); !session.IsPaused()) {
+            SampleTuner(results, session.ShadersBuilding());
         }
 
         env->SetDoubleArrayRegion(j_stats, 0, 4, stats);

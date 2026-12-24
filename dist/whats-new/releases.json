@@ -430,6 +430,53 @@
     ]
   },
   {
+    "build": 33,
+    "date": "2026-12-06",
+    "summary": "Arnix kini menala setiap game sendiri, menjimatkan bateri handheld dan memberi laporan stutter selepas bermain.",
+    "changes": [
+      {
+        "icon": "cpu",
+        "title": "Penala auto (PC dan Android)",
+        "body": "Arnix merekod FPS setiap kali anda main. Jika game kerap perlahan, resolusi diturunkan untuk sesi seterusnya, dan dinaikkan semula sehingga tetapan anda bila ada ruang. Di PC, render thread juga diuji sekali dan dikekalkan hanya jika lebih laju. Tutup di Tools → Auto-Tune Games."
+      },
+      {
+        "icon": "clock",
+        "title": "Laporan stutter",
+        "body": "Hidupkan Tools → Stutter Report After Each Game. Selepas game ditutup, Arnix tunjuk FPS purata, berapa banyak frame lewat dan punca utamanya, dengan butang untuk menyalin laporan."
+      },
+      {
+        "icon": "apps",
+        "title": "Penjimat bateri handheld",
+        "body": "Bila OneXPlayer atau handheld lain tidak dicas, game dihadkan kepada 30 FPS, frame generation ditutup dan resolusi turun satu tahap. Semua kembali seperti biasa bila dicas."
+      },
+      {
+        "icon": "bug",
+        "title": "Mula selamat selepas crash",
+        "body": "Jika game tertutup sendiri semasa dibuka, kali seterusnya Arnix mulakannya tanpa render thread, frame generation, kesan post-processing dan resolusi tinggi, untuk sesi itu sahaja."
+      },
+      {
+        "icon": "layers",
+        "title": "Kongsi cache shader",
+        "body": "Melalui folder Save Sync, shader yang sudah dibina pada satu PC dibawa ke PC lain dengan kad grafik yang sama, jadi kurang stutter pada kali pertama."
+      },
+      {
+        "icon": "image",
+        "title": "Skrin 75/144/165 Hz",
+        "body": "Pada skrin yang kadar segar semulanya bukan gandaan 30, Arnix guna VSync FIFO Relaxed supaya gerakan lebih licin, terutama dengan FreeSync atau G-Sync."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Gyro pada handheld",
+        "body": "Bila ada pengawal yang menyokong gerakan (contohnya DualShock 4 daripada Handheld Companion), Arnix memilihnya dahulu untuk pemain 1."
+      },
+      {
+        "icon": "download",
+        "title": "Driver Turnip (Android)",
+        "body": "Pada telefon Adreno, Arnix mencadangkan driver Turnip sekali dan membuka senarai driver dengan versi yang sesuai sudah ditanda."
+      }
+    ]
+  },
+  {
     "build": 32,
     "date": "2026-12-06",
     "summary": "Penala auto pertama dan cadangan driver Turnip.",

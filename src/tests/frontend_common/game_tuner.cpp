@@ -8,73 +8,105 @@ using namespace FrontendCommon::GameTuner;
 
 namespace {
 
-// A 60 FPS game: `slow` of the samples at slow_fps, the rest at 60.
-Session Played(u32 samples, u32 slow, double slow_fps = 45) {
+constexpr int Half = 1;
+constexpr int Res3_4X = 2;
+constexpr int Res1X = 3;
+constexpr int Res3_2X = 5;
+constexpr int Res2X = 6;
+constexpr Limits Pc{.ceiling = Res2X, .floor = Res3_4X};
+
+/// `slow` of the samples at slow_fps, the rest at fast_fps.
+Session Played(u32 samples, u32 slow, double slow_fps = 45, double fast_fps = 60) {
     Session session;
     for (u32 i = 0; i < samples; ++i) {
-        session.Add(i < slow ? slow_fps : 60.0);
+        session.Add(i < slow ? slow_fps : fast_fps);
     }
     return session;
 }
 
-constexpr int Res1X = 3;
-constexpr int Res3_4X = 2;
-constexpr int Res2X = 6;
-constexpr int Res3_2X = 5;
-
 } // Anonymous namespace
 
 TEST_CASE("Tuner state survives a round trip and rejects junk", "[game_tuner]") {
-    const State state{Res3_4X, 1, false, 57.5};
+    const State state{Res3_4X, Res1X, 41.5, 0.25, 3, 10, true};
     CHECK(Parse(Serialize(state)) == state);
     CHECK(Parse("junk") == State{});
     CHECK(Parse("") == State{});
+    CHECK(Parse("2 1 0 57.5000") == State{}); // Builds 32 and 33
+    CHECK(Parse("v2 99 -1 0 0 0 0 0") == State{});
+    CHECK(Parse("v2 2 -1 nan 0 0 0 0") == State{});
 }
 
 TEST_CASE("Resolution steps skip the odd sizes", "[game_tuner]") {
     CHECK(StepResolution(Res2X, -1) == Res3_2X);
     CHECK(StepResolution(Res1X, -1) == Res3_4X);
-    CHECK(StepResolution(1, -1) == 1);
+    CHECK(StepResolution(Half, -1) == Half);
     CHECK(StepResolution(4, -1) == Res1X); // 1.25x
     CHECK(StepResolution(4, +1) == Res3_2X);
 }
 
-TEST_CASE("A game that keeps running slow gets a lower resolution", "[game_tuner]") {
-    const auto out = Update(State{}, Played(300, 90), Res2X, Res2X, false);
+TEST_CASE("A game that often runs slow gets a lower resolution that stays when it helps",
+          "[game_tuner]") {
+    auto out = Update(State{}, Played(300, 90), Res2X, Pc);
     CHECK(out.next.resolution == Res3_2X);
+    CHECK(out.next.from == Res2X);
     CHECK_FALSE(out.note.empty());
+
+    out = Update(out.next, Played(300, 20), Res3_2X, Pc);
+    CHECK(out.next.resolution == Res3_2X);
+    CHECK(out.next.from == -1);
+    CHECK(out.note.empty());
+}
+
+TEST_CASE("A lower resolution that is no faster is undone", "[game_tuner]") {
+    // The CPU limits this game: 45 FPS at any resolution.
+    auto out = Update(State{}, Played(300, 200), Res2X, Pc);
+    REQUIRE(out.next.resolution == Res3_2X);
+    out = Update(out.next, Played(300, 200), Res3_2X, Pc);
+    CHECK(out.next.resolution == -1); // The player's own 2x again
+    CHECK_FALSE(out.note.empty());
+    // And it doesn't try again the next time
+    const auto later = Update(out.next, Played(300, 200), Res2X, Pc);
+    CHECK(later.next.resolution == -1);
+    CHECK(later.note.empty());
+}
+
+TEST_CASE("The tuner never blurs the picture below its floor", "[game_tuner]") {
+    CHECK(Update(State{Res3_4X}, Played(300, 200), Res3_4X, Pc).next.resolution == Res3_4X);
+    CHECK(Update(State{Res3_4X}, Played(300, 200), Res3_4X, {Res2X, Half}).next.resolution == Half);
+    // A player who chose less than the floor keeps it
+    CHECK(Update(State{}, Played(300, 200), Half, {Half, Res3_4X}).next.resolution == -1);
 }
 
 TEST_CASE("Room to spare steps back up, never above the player's choice", "[game_tuner]") {
-    auto out = Update(State{Res3_4X}, Played(300, 0), Res3_4X, Res2X, false);
+    auto out = Update(State{Res3_4X}, Played(300, 0), Res3_4X, Pc);
     CHECK(out.next.resolution == Res1X);
-    out = Update(State{Res3_2X}, Played(300, 0), Res3_2X, Res2X, false);
-    CHECK(out.next.resolution == -1); // Back to the player's own 2x
+    out = Update(State{Res3_2X}, Played(300, 0), Res3_2X, Pc);
+    CHECK(out.next.resolution == -1);
+    CHECK(Update(State{}, Played(300, 0), Res2X, Pc).next.resolution == -1);
 }
 
-TEST_CASE("A 30 FPS game is judged against 30", "[game_tuner]") {
-    Session steady;
-    for (int i = 0; i < 300; ++i) {
-        steady.Add(30.0);
+TEST_CASE("A step up that is too much goes back and stays", "[game_tuner]") {
+    auto out = Update(State{Res1X}, Played(300, 0), Res1X, Pc);
+    REQUIRE(out.next.resolution == Res3_2X);
+    out = Update(out.next, Played(300, 100), Res3_2X, Pc);
+    CHECK(out.next.resolution == Res1X);
+    for (int session = 0; session < 5; ++session) {
+        out = Update(out.next, Played(300, 0), Res1X, Pc);
+        CHECK(out.next.resolution == Res1X);
     }
-    CHECK(Update(State{Res3_4X}, steady, Res3_4X, Res2X, false).next.resolution == Res1X);
+}
+
+TEST_CASE("Parts a game caps at 30 itself are not slow", "[game_tuner]") {
+    CHECK(Update(State{Res3_4X}, Played(300, 0, 0, 30), Res3_4X, Pc).next.resolution == Res1X);
+    // Menus at 60, gameplay locked at 30
+    const auto menus = Update(State{}, Played(300, 200, 30.0), Res2X, Pc);
+    CHECK(menus.next.resolution == -1);
+    CHECK(menus.note.empty());
+    // Falling to anything in between still counts
+    CHECK(Update(State{}, Played(300, 200, 38.0), Res2X, Pc).next.resolution == Res3_2X);
 }
 
 TEST_CASE("Short sessions change nothing", "[game_tuner]") {
-    const State state{Res1X, 0, false, 0.0};
-    CHECK(Update(state, Played(30, 30), Res1X, Res2X, true).next == state);
-}
-
-TEST_CASE("The render thread is kept only when it is clearly faster", "[game_tuner]") {
-    auto out = Update(State{}, Played(300, 60, 40), Res1X, Res1X, true); // 56 FPS average
-    CHECK(out.next.render_trial);
-    CHECK(out.next.resolution == -1); // Resolution waits for the test
-    const State trial = out.next;
-
-    out = Update(trial, Played(300, 10, 40), Res1X, Res1X, true);
-    CHECK(out.next.render_thread == 1);
-    CHECK_FALSE(out.next.render_trial);
-
-    out = Update(trial, Played(300, 55, 40), Res1X, Res1X, true);
-    CHECK(out.next.render_thread == 0);
+    const State state{Res1X};
+    CHECK(Update(state, Played(30, 30), Res1X, Pc).next == state);
 }

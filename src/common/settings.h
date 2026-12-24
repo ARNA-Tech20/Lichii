@@ -366,7 +366,8 @@ struct Values {
     void UpdateRescalingInfo(u64 program_id);
     ResolutionScalingInfo resolution_info{};
     // Arnix tuner (Android): a lower ResolutionSetup for this session only, never saved; -1 none.
-    // UpdateRescalingInfo records what it used and the player's own setting it capped.
+    // UpdateRescalingInfo records what it used (-1: not the tuner's to change) and the player's own
+    // setting it capped.
     int arnix_resolution_override = -1;
     int arnix_resolution_used = -1;
     int arnix_resolution_ceiling = -1;

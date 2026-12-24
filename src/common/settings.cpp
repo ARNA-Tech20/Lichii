@@ -461,13 +461,19 @@ bool ResolutionScaleLockedTo1X(u64 program_id) {
 }
 
 void Values::UpdateRescalingInfo(u64 program_id) {
-    auto setup =
-        ResolutionScaleLockedTo1X(program_id) ? ResolutionSetup::Res1X : resolution_setup.GetValue();
-    arnix_resolution_ceiling = static_cast<int>(setup);
-    if (arnix_resolution_override >= 0 && arnix_resolution_override < arnix_resolution_ceiling) {
-        setup = static_cast<ResolutionSetup>(arnix_resolution_override);
+    const bool locked = ResolutionScaleLockedTo1X(program_id);
+    auto setup = locked ? ResolutionSetup::Res1X : resolution_setup.GetValue();
+    // Arnix tuner: a game that only works at 1x, or that has a resolution of its own, is left as
+    // it is (used stays -1).
+    arnix_resolution_used = -1;
+    if (!locked && resolution_setup.UsingGlobal()) {
+        arnix_resolution_ceiling = static_cast<int>(setup);
+        if (arnix_resolution_override >= 0 &&
+            arnix_resolution_override < arnix_resolution_ceiling) {
+            setup = static_cast<ResolutionSetup>(arnix_resolution_override);
+        }
+        arnix_resolution_used = static_cast<int>(setup);
     }
-    arnix_resolution_used = static_cast<int>(setup);
     TranslateResolutionInfo(setup, resolution_info);
 }
 

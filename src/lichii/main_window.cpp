@@ -314,6 +314,7 @@ static void KeepOnScreen(QWidget* window) {
 #include "video_core/gpu.h"
 #include "video_core/nx2_stutter_trace.h"
 #include "video_core/shader_cache_v2/cache.h"
+#include "video_core/shader_cache_v2/cache_share.h"
 #include "video_core/renderer_base.h"
 #include "video_core/shader_notify.h"
 #ifdef EGLANTINE_STREAMLINE
@@ -2779,16 +2780,27 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Updates_Folder, &MainWindow::OnUpdatesFolderSettings);
     connect_menu(ui->action_Game_Covers, [this] { OfferCoverSetup(true); });
     {
-        auto* battery = new QAction(tr("Battery Saver on Handhelds (30 FPS Off the Charger)"), this);
-        battery->setCheckable(true);
-        battery->setChecked(config->ArnixValue("battery_mode") != "off");
-        ui->menu_Tools->insertAction(ui->action_Save_Sync, battery);
-        connect(battery, &QAction::toggled, this, [this](bool on) {
-            config->SetArnixValue("battery_mode", on ? "" : "off");
-            if (QtCommon::emu_thread != nullptr) {
-                CheckBatteryMode();
-            }
-        });
+        auto* battery = new QMenu(tr("Battery Saver on Handhelds"), this);
+        auto* choices = new QActionGroup(this);
+        const std::array<std::pair<const char*, QString>, 3> modes{{
+            {"off", tr("Off")},
+            {"", tr("Balanced: no frame generation, one resolution step lower")},
+            {"30", tr("Longest battery: Balanced and 30 FPS")},
+        }};
+        for (const auto& mode : modes) {
+            const char* const value = mode.first;
+            auto* action = battery->addAction(mode.second);
+            action->setCheckable(true);
+            action->setChecked(config->ArnixValue("battery_mode") == value);
+            choices->addAction(action);
+            connect(action, &QAction::triggered, this, [this, value] {
+                config->SetArnixValue("battery_mode", value);
+                if (QtCommon::emu_thread != nullptr) {
+                    CheckBatteryMode();
+                }
+            });
+        }
+        ui->menu_Tools->insertMenu(ui->action_Save_Sync, battery);
 
         // Arnix stutter report: the stutter trace (a few timers per GPU zone) runs while this is
         // on, and its session total is shown when the game stops.
@@ -2810,13 +2822,12 @@ void MainWindow::ConnectMenuEvents() {
     }
     {
         // Arnix tuner: on unless the player turns it off; turning it off forgets what it learnt.
-        auto* tune = new QAction(tr("Auto-Tune Games (Resolution && Render Thread)"), this);
+        auto* tune = new QAction(tr("Auto-Tune Resolution for Each Game"), this);
         tune->setCheckable(true);
         tune->setChecked(config->ArnixValue("tuner") != "off");
-        tune->setToolTip(tr("Arnix watches each game's FPS. If a game often runs slow it gets a "
-                            "lower resolution next time, and back up to your own choice when "
-                            "there is room. On CPUs with 8+ threads it also tries the render "
-                            "thread once and keeps it only when the game ran faster."));
+        tune->setToolTip(tr("Arnix watches each game's FPS. A game that often runs slow gets a "
+                            "lower resolution next time. If that is no faster, or there is room "
+                            "to spare, the resolution goes back up to your own choice."));
         ui->menu_Tools->insertAction(ui->action_Save_Sync, tune);
         connect(tune, &QAction::toggled, this, [this](bool on) {
             config->SetArnixValue("tuner", on ? "" : "off");
@@ -3434,7 +3445,6 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     WarnAboutPowerSaving();
     WarnAboutLowMemory();
     SyncSave(params.program_id, true);
-    SyncShaderCache(params.program_id, true);
 
 #ifdef HAS_FLYHIGH
     // Frame generation was turned on in the settings, where nothing offers the model: offer it
@@ -3541,10 +3551,13 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
                                           : fmt::format("{:016X}", title_id);
         QtConfig per_game_config(config_file_name, Config::ConfigType::PerGameConfig);
         per_game_auto_preset = per_game_config.IsAutoGraphicsPreset();
+        // Before Arnix changes anything: is the resolution this game's own choice?
+        const bool resolution_free = Settings::values.resolution_setup.UsingGlobal();
         ApplyGameProfile(title_id);
-        ApplyBootGuard(title_id);
-        StartTuner(title_id);
+        const bool safe_start = ApplyBootGuard(title_id);
+        StartTuner(title_id, resolution_free && !safe_start);
         ApplyPresentMode();
+        SyncShaderCache(title_id, true);
         QtCommon::system->HIDCore().ReloadInputDevices();
         QtCommon::system->ApplySettings();
     }
@@ -3750,6 +3763,10 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     // Create and start the emulation thread
     QtCommon::emu_thread = std::make_unique<EmuThread>();
     emit EmulationStarting();
+    // Arnix: from here a crash is the game's. Cleared after a minute of play or any stop.
+    if (title_id != 0) {
+        config->SetArnixValue("boot_guard", fmt::format("{:016X}", title_id));
+    }
     QtCommon::emu_thread->start();
 
     // Register an ExecuteProgram callback such that Core can execute a sub-program
@@ -3925,6 +3942,10 @@ void MainWindow::UndoSessionSpeedChanges() {
 }
 
 bool MainWindow::OnShutdownBegin() {
+    // Arnix: the player chose to stop; if the shutdown hangs, that is not a crash at start.
+    if (!config->ArnixValue("boot_guard").empty()) {
+        config->SetArnixValue("boot_guard", "");
+    }
     if (!emulation_running) {
         return false;
     }
@@ -4196,7 +4217,6 @@ void MainWindow::OnEmulationStopped() {
     // Enable game list
     game_list->setEnabled(true);
 
-    const u64 report_title = tuner_title_id;
     if (!config->ArnixValue("boot_guard").empty()) {
         config->SetArnixValue("boot_guard", ""); // Stopped, not crashed
     }
@@ -4204,11 +4224,13 @@ void MainWindow::OnEmulationStopped() {
     battery_saver_fps = false;
     battery_saver_frame_gen = false;
     FinishTuner();
-    ShowStutterReport(report_title);
     Settings::RestoreGlobalState(QtCommon::system->IsPoweredOn());
     QtCommon::system->HIDCore().ReloadInputDevices();
     UpdateStatusButtons();
     LOG_INFO(Frontend, "Emulation cleanup completed");
+    if (!close_pending && !boot_in_progress) {
+        ShowStutterReport(std::exchange(session_title_id, 0));
+    }
     UpdateBigPictureGameplayGuard();
     if (close_pending) {
         QTimer::singleShot(0, this, &QWidget::close);
@@ -7508,19 +7530,15 @@ std::optional<bool> OnBatteryPower() {
 }
 } // Anonymous namespace
 
-void MainWindow::ApplyBootGuard(u64 title_id) {
-    // Arnix crash recovery: a marker is written as a game boots and cleared after a minute of
-    // play or any normal stop. Found again at the next boot of the same game, the app died
+bool MainWindow::ApplyBootGuard(u64 title_id) {
+    // Arnix crash recovery: a marker is written as a game's emulation starts and cleared after a
+    // minute of play or any stop. Found again at the next boot of the same game, the app died
     // early last time: this session starts with the riskier extras off.
-    if (title_id == 0) {
-        return;
+    session_title_id = title_id;
+    if (title_id == 0 || config->ArnixValue("boot_guard") != fmt::format("{:016X}", title_id)) {
+        return false;
     }
-    const std::string id = fmt::format("{:016X}", title_id);
-    const bool crashed = config->ArnixValue("boot_guard") == id;
-    config->SetArnixValue("boot_guard", id);
-    if (!crashed) {
-        return;
-    }
+    config->SetArnixValue("boot_guard", "");
     auto& values = Settings::values;
     QStringList changed;
     const auto turn_off = [&](Settings::SwitchableSetting<bool>& setting, const QString& name) {
@@ -7536,30 +7554,25 @@ void MainWindow::ApplyBootGuard(u64 title_id) {
     if (values.resolution_setup.GetValue() > Settings::ResolutionSetup::Res1X) {
         values.resolution_setup.SetGlobal(false);
         values.resolution_setup.SetValue(Settings::ResolutionSetup::Res1X);
-        changed << tr("resolution 1x");
+        changed << tr("resolution above 1x");
     }
-    // If the tuner's render thread test was this boot, it ends here: left off for good.
-    {
-        namespace Tuner = FrontendCommon::GameTuner;
-        auto tuning = ReadTuning(*config);
-        auto state = Tuner::Parse(tuning[id]);
-        if (state.render_trial || state.render_thread == 1) {
-            state.render_trial = false;
-            state.render_thread = 0;
-            tuning[id] = Tuner::Serialize(state);
-            WriteTuning(*config, tuning);
-        }
-    }
-    LOG_WARNING(Frontend, "Arnix: {} stopped unexpectedly last time; safe start ({})", id,
-                changed.join(QStringLiteral(", ")).toStdString());
+    LOG_WARNING(Frontend, "Arnix: {:016X} stopped unexpectedly last time; safe start ({})",
+                title_id, changed.join(QStringLiteral(", ")).toStdString());
     if (!changed.isEmpty()) {
-        QMessageBox::information(
-            this, tr("Safe start"),
-            tr("This game closed unexpectedly the last time it started. To get it running, "
-               "Arnix turned these off for this session only: %1.\n\nIf it runs now, one of "
-               "them was the cause. Your settings are unchanged.")
-                .arg(changed.join(QStringLiteral(", "))));
+        // Shown without holding up the boot: a handheld may have no keyboard or mouse to answer.
+        auto* box = new QMessageBox(
+            QMessageBox::Information, tr("Safe start"),
+            tr("This game closed unexpectedly the last time it started, so Arnix turned these off "
+               "for this session only: %1.\n\nIf it runs now, one of them was the cause. Your "
+               "settings are unchanged.")
+                .arg(changed.join(QStringLiteral(", "))),
+            QMessageBox::Ok, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setWindowModality(Qt::NonModal);
+        box->show();
+        QTimer::singleShot(20000, box, &QWidget::close);
     }
+    return true;
 }
 
 void MainWindow::ApplyPresentMode() {
@@ -7588,8 +7601,10 @@ void MainWindow::ApplyPresentMode() {
 
 void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
     // Arnix: the game's shader cache travels through the Save Sync folder to other PCs with the
-    // same graphics card, so they skip building what this one already built. The bigger file
-    // wins (the cache only grows); the replaced one is kept as .bak.
+    // same graphics card, so they skip building what this one already built. Each side only ever
+    // gains records. The format version is part of the path: an older build's cache can't get in
+    // the way of a newer one's.
+    namespace V2 = VideoCommon::ShaderCacheV2;
     const std::string sync_dir = config->ArnixValue("sync_dir");
     const u32 device = Settings::values.vulkan_device.GetValue(true);
     if (title_id == 0 || sync_dir.empty() || device >= vk_device_records.size() ||
@@ -7602,58 +7617,73 @@ void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
     }
     namespace fs = std::filesystem;
     const fs::path remote = fs::path{std::u8string(sync_dir.begin(), sync_dir.end())} /
-                            "Arnix Sync" / "shaders" / gpu /
-                            fmt::format("{:016X}.bin", title_id);
+                            "Arnix Sync" / "shaders" / fmt::format("v{}", V2::FormatVersion) /
+                            gpu / fmt::format("{:016X}.bin", title_id);
     const fs::path local = Common::FS::GetEdenPath(Common::FS::EdenPath::ShaderDir) /
-                           fmt::format("{:016x}", title_id) /
-                           VideoCommon::ShaderCacheV2::FileName;
-    std::error_code ec;
-    const auto size = [&](const fs::path& path) {
-        const auto bytes = fs::file_size(path, ec);
-        return ec ? std::uintmax_t{0} : bytes;
+                           fmt::format("{:016x}", title_id) / V2::FileName;
+    const auto share = [title_id, remote, local, starting] {
+        const auto result = starting ? V2::AddMissingRecords(local, remote)
+                                     : V2::AddMissingRecords(remote, local);
+        if (result.added != 0) {
+            LOG_INFO(Frontend, "Arnix: {} shader records for {:016X} {} the sync folder",
+                     result.added, title_id, starting ? "from" : "sent to");
+        } else if (result.status != V2::WriteResult::Written) {
+            LOG_WARNING(Frontend, "Arnix: shader cache of {:016X} not shared this time ({})",
+                        title_id, static_cast<int>(result.status));
+        }
+        return result.added;
     };
-    const std::uintmax_t local_size = size(local);
-    const std::uintmax_t remote_size = size(remote);
-    const auto copy = [&](const fs::path& from, const fs::path& to) {
-        fs::create_directories(to.parent_path(), ec);
-        if (fs::exists(to, ec)) {
-            fs::copy_file(to, fs::path{to}.concat(".bak"), fs::copy_options::overwrite_existing, ec);
-        }
-        const fs::path temp = fs::path{to}.concat(".part");
-        fs::copy_file(from, temp, fs::copy_options::overwrite_existing, ec);
-        if (!ec) {
-            fs::rename(temp, to, ec);
-        }
-        return !ec;
-    };
-    // 10% more before a swap, so two PCs with nearly the same cache don't trade it every time.
-    if (starting && remote_size > local_size + local_size / 10) {
-        if (copy(remote, local)) {
-            LOG_INFO(Frontend, "Arnix: shader cache for {:016X} from the sync folder ({} KiB)",
-                     title_id, remote_size / 1024);
-            statusBar()->showMessage(
-                tr("Shaders built on another PC were brought in: less stutter this time."), 8000);
-        }
-    } else if (!starting && local_size > remote_size + remote_size / 10) {
-        if (copy(local, remote)) {
-            LOG_INFO(Frontend, "Arnix: shader cache for {:016X} sent to the sync folder ({} KiB)",
-                     title_id, local_size / 1024);
-        }
+    if (!starting) {
+        // The game is over: nobody should wait for a cloud folder or a network share.
+        void(QtConcurrent::run(share));
+        return;
     }
+    // The same file as last time holds nothing new; reading it again would only delay the boot.
+    std::error_code ec;
+    const auto written = fs::last_write_time(remote, ec);
+    if (ec) {
+        return;
+    }
+    const std::string seen_key = fmt::format("shaders_seen_{:016X}", title_id);
+    const std::string stamp = fmt::format("{}_{}", fs::file_size(remote, ec),
+                                          written.time_since_epoch().count());
+    if (config->ArnixValue(seen_key) == stamp) {
+        return;
+    }
+    if (share() != 0) {
+        statusBar()->showMessage(
+            tr("Shaders built on another PC were brought in: less stutter this time."), 8000);
+    }
+    config->SetArnixValue(seen_key, stamp);
 }
 
 void MainWindow::CheckBatteryMode() {
-    // Arnix battery saver: off the charger a handheld caps games at 30 FPS and leaves out frame
-    // generation (and, from the next boot on battery, runs one resolution step lower). Only
-    // settings the player left on the global value change; plugging in puts them back.
+    // Arnix battery saver: off the charger a handheld leaves out frame generation (and, from the
+    // next boot on battery, runs one resolution step lower). "Longest battery" also caps games at
+    // 30 FPS. Only settings the player left on the global value change; plugging in puts them
+    // back.
     const bool wanted = config->ArnixValue("battery_mode") != "off" &&
                         OnBatteryPower().value_or(false);
-    if (wanted == battery_saver_active) {
+    auto& values = Settings::values;
+    const bool can_cap = battery_saver_fps || (values.fps_limit.UsingGlobal() &&
+                                               (values.fps_limit.GetValue() == 0 ||
+                                                values.fps_limit.GetValue() > 30));
+    const bool want_cap = can_cap && config->ArnixValue("battery_mode") == "30";
+    if (wanted == battery_saver_active && (!wanted || want_cap == battery_saver_fps)) {
         return;
     }
-    auto& values = Settings::values;
+    if (battery_saver_active && wanted) {
+        // Balanced <-> Longest battery: undo the cap, then decide again below.
+        if (battery_saver_fps) {
+            values.fps_limit.SetGlobal(true);
+        }
+        if (battery_saver_frame_gen) {
+            values.frame_gen.SetGlobal(true);
+        }
+    }
     if (wanted) {
-        battery_saver_fps = values.fps_limit.UsingGlobal() &&
+        battery_saver_fps = config->ArnixValue("battery_mode") == "30" &&
+                            values.fps_limit.UsingGlobal() &&
                             (values.fps_limit.GetValue() == 0 || values.fps_limit.GetValue() > 30);
         if (battery_saver_fps) {
             values.fps_limit.SetGlobal(false);
@@ -7676,12 +7706,15 @@ void MainWindow::CheckBatteryMode() {
     }
     battery_saver_active = wanted;
     LOG_INFO(Frontend, "Arnix battery saver {}", wanted ? "on" : "off");
-    statusBar()->showMessage(wanted ? tr("On battery: Arnix caps the game at 30 FPS to save power")
-                                    : tr("Charging: battery saver off"),
+    statusBar()->showMessage(!wanted            ? tr("Battery saver off")
+                             : battery_saver_fps ? tr("On battery: saving power at 30 FPS")
+                                                 : tr("On battery: saving power"),
                              8000);
 }
 
 void MainWindow::ShowStutterReport(u64 title_id) {
+    // Arnix: shown once the session's settings are undone, and beside the library rather than in
+    // front of it, so the next game can start without closing it first.
     namespace Trace = VideoCommon::StutterTrace;
     if (config->ArnixValue("stutter_report") != "on" || !Trace::Enabled()) {
         return;
@@ -7777,21 +7810,22 @@ void MainWindow::ShowStutterReport(u64 title_id) {
     }
     LOG_INFO(Frontend, "{}", raw);
 
-    QMessageBox box(this);
-    box.setWindowTitle(tr("How the game ran"));
-    box.setIcon(QMessageBox::Information);
-    box.setText(text);
-    box.setDetailedText(QString::fromStdString(raw));
-    auto* copy = box.addButton(tr("Copy for support"), QMessageBox::ActionRole);
-    box.addButton(QMessageBox::Close);
-    box.exec();
-    if (box.clickedButton() == copy) {
+    auto* box = new QMessageBox(QMessageBox::Information, tr("How the game ran"), text,
+                                QMessageBox::Close, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    box->setDetailedText(QString::fromStdString(raw));
+    auto* copy = box->addButton(tr("Copy for support"), QMessageBox::ActionRole);
+    copy->disconnect(); // Copying keeps the report open
+    connect(copy, &QAbstractButton::clicked, box, [copy, text, raw] {
         QGuiApplication::clipboard()->setText(text + QStringLiteral("\n\n") +
                                               QString::fromStdString(raw));
-    }
+        copy->setText(tr("Copied"));
+    });
+    box->show();
 }
 
-void MainWindow::StartTuner(u64 title_id) {
+void MainWindow::StartTuner(u64 title_id, bool resolution_free) {
     namespace Tuner = FrontendCommon::GameTuner;
     tuner_title_id = 0;
     tuner_session = {};
@@ -7799,50 +7833,47 @@ void MainWindow::StartTuner(u64 title_id) {
     battery_saver_fps = false;
     battery_saver_frame_gen = false;
     battery_check_ticks = 0;
+    auto& resolution = Settings::values.resolution_setup;
+    const auto run_at = [&resolution](int value) {
+        resolution.SetGlobal(false);
+        resolution.SetValue(static_cast<Settings::ResolutionSetup>(value));
+    };
+    // What the game runs at without the tuner: the player's choice, or Arnix's profile for it.
+    tuner_ceiling = static_cast<int>(resolution.GetValue());
+    // Lower than 0.75x the picture is too soft on a PC screen to be worth the frames.
+    constexpr int Floor = static_cast<int>(Settings::ResolutionSetup::Res3_4X);
+
+    Tuner::State state;
+    const bool tuner_on =
+        resolution_free && title_id != 0 && config->ArnixValue("tuner") != "off" &&
+        !Settings::ResolutionScaleLockedTo1X(title_id);
+    if (tuner_on) {
+        const auto tuning = ReadTuning(*config);
+        const auto it = tuning.find(TunerKey(title_id));
+        state = Tuner::Parse(it != tuning.end() ? it->second : std::string{});
+        if (state.resolution >= 0 && state.resolution < tuner_ceiling) {
+            run_at(state.resolution);
+        }
+    }
+    tuner_resolution = static_cast<int>(resolution.GetValue());
+
     if (config->ArnixValue("battery_mode") != "off" && OnBatteryPower().value_or(false)) {
-        // Booting on battery: one resolution step lower for this session. The FPS of a capped
-        // session would teach the tuner wrong, so it sits this one out.
-        auto& resolution = Settings::values.resolution_setup;
-        if (resolution.UsingGlobal()) {
-            const int lower = Tuner::StepResolution(static_cast<int>(resolution.GetValue()), -1);
-            resolution.SetGlobal(false);
-            resolution.SetValue(static_cast<Settings::ResolutionSetup>(lower));
+        // Booting on battery: one step lower for this session. Its FPS would teach the tuner
+        // wrong, so it sits this one out.
+        if (resolution_free && tuner_resolution > Floor) {
+            run_at(std::max(Tuner::StepResolution(tuner_resolution, -1), Floor));
         }
         CheckBatteryMode();
         return;
     }
-    if (title_id == 0 || config->ArnixValue("tuner") == "off") {
+    if (!tuner_on) {
         return;
     }
-    auto& values = Settings::values;
-    {
-        const auto tuning = ReadTuning(*config);
-        const auto it = tuning.find(TunerKey(title_id));
-        tuner_state = Tuner::Parse(it != tuning.end() ? it->second : std::string{});
-    }
-    tuner_ceiling = static_cast<int>(values.resolution_setup.GetValue());
-    // A resolution the player set for this game is theirs: the tuner only reports on it.
-    tuner_resolution_free = values.resolution_setup.UsingGlobal();
-    if (tuner_resolution_free && tuner_state.resolution >= 0 &&
-        tuner_state.resolution < tuner_ceiling) {
-        values.resolution_setup.SetGlobal(false);
-        values.resolution_setup.SetValue(
-            static_cast<Settings::ResolutionSetup>(tuner_state.resolution));
-    }
-    tuner_resolution = static_cast<int>(values.resolution_setup.GetValue());
-    // The render thread (with the render follower's posted GPU ops and async read-backs) is
-    // tried only when the player left it off and global, and the CPU has the threads for it.
-    tuner_render_eligible = values.render_thread.UsingGlobal() && !values.render_thread.GetValue() &&
-                            std::thread::hardware_concurrency() >= 8 &&
-                            std::getenv("EDEN_NX2_RENDER_FOLLOWER") == nullptr;
-    if (tuner_render_eligible && (tuner_state.render_thread == 1 || tuner_state.render_trial)) {
-        values.render_thread.SetGlobal(false);
-        values.render_thread.SetValue(true);
-    }
+    tuner_state = state;
+    tuner_floor = Floor;
     tuner_title_id = title_id;
-    LOG_INFO(Frontend, "Arnix tuner {:016X}: {} (resolution {}, render thread {})", title_id,
-             Tuner::Serialize(tuner_state), tuner_resolution,
-             values.render_thread.GetValue() ? "on" : "off");
+    LOG_INFO(Frontend, "Arnix tuner {:016X}: {} (resolution {} of {})", title_id,
+             Tuner::Serialize(tuner_state), tuner_resolution, tuner_ceiling);
 }
 
 void MainWindow::SampleTuner(double fps, bool shaders_building) {
@@ -7858,13 +7889,8 @@ void MainWindow::FinishTuner() {
         return;
     }
     const u64 title_id = std::exchange(tuner_title_id, 0);
-    auto outcome = Tuner::Update(tuner_state, tuner_session, tuner_resolution,
-                                 tuner_resolution_free ? tuner_ceiling : tuner_resolution,
-                                 tuner_render_eligible);
-    if (!tuner_resolution_free && outcome.next.resolution != tuner_state.resolution) {
-        outcome.next.resolution = tuner_state.resolution;
-        outcome.note.clear();
-    }
+    const auto outcome = Tuner::Update(tuner_state, tuner_session, tuner_resolution,
+                                       {.ceiling = tuner_ceiling, .floor = tuner_floor});
     if (outcome.next != tuner_state) {
         auto tuning = ReadTuning(*config);
         tuning[TunerKey(title_id)] = Tuner::Serialize(outcome.next);

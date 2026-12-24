@@ -2,7 +2,7 @@
 # pre-release). Run it from the Actions tab after testing a build on a real PC.
 name: arnix-promote
 
-# The default branch (nx2) follows upstream, so the Run workflow button never shows this file:
+# The Run workflow button shows it while the default branch has this file too;
 # pushing a tag stable/build-N promotes build-N as well.
 on:
   push:

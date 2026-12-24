@@ -1,6 +1,8 @@
 # Arnix: brings Lichii's new commits into Arnix once a week. A clean merge is pushed to a branch,
 # tested by build-check and opened as a pull request against arnix; nothing reaches arnix until
-# the owner merges it. A merge with conflicts opens an issue listing the files instead.
+# the owner merges it. A merge with conflicts lists the files in one issue instead.
+# tools/arnix/sync.sh gives Lichii's tree Arnix's name and colours before merging it, so only
+# code that both sides changed can conflict.
 #
 # GitHub never lets the workflow's own token push changes to .github/workflows, and Lichii edits
 # its workflows often. Add a fine-grained personal access token for this repository (Contents,
@@ -59,7 +61,7 @@ jobs:
           echo "upstream=${upstream::7}" >> "$GITHUB_OUTPUT"
           echo "count=$count" >> "$GITHUB_OUTPUT"
           git checkout -b "$branch"
-          if git merge --no-ff --no-edit -m "Merge Lichii ${upstream::7} ($count commits)" "$upstream"; then
+          if tools/arnix/sync.sh "$upstream"; then
             if git push origin "$branch" 2> "$RUNNER_TEMP/push.log"; then
               echo "result=merged" >> "$GITHUB_OUTPUT"
             elif grep -q "without \`workflows\` permission" "$RUNNER_TEMP/push.log"; then
@@ -71,6 +73,10 @@ jobs:
             fi
           else
             git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            if [[ ! -s "$RUNNER_TEMP/conflicts.txt" ]]; then
+              echo "::error::The merge failed without a conflict"
+              exit 1
+            fi
             git merge --abort
             echo "result=conflict" >> "$GITHUB_OUTPUT"
           fi
@@ -116,11 +122,19 @@ jobs:
         run: |
           set -euo pipefail
           files=$(sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt")
-          gh issue create \
-            --title "Upstream sync: Lichii ${{ steps.merge.outputs.upstream }} conflicts with Arnix" \
-            --body "Merging ${{ steps.merge.outputs.count }} new Lichii commits stopped on conflicts in:
+          title="Upstream sync: Lichii ${{ steps.merge.outputs.upstream }} conflicts with Arnix"
+          body="Merging ${{ steps.merge.outputs.count }} new Lichii commits stopped on conflicts in:
 
           $files
 
           These files carry Arnix changes that Lichii also edited. Resolve them by hand (or ask
-          for help with this issue), then run this workflow again."
+          for help with this issue): run \`tools/arnix/sync.sh\` after fetching Lichii's branch,
+          fix the files, commit, then close this issue."
+          # One issue, kept up to date, instead of a new one every week.
+          open=$(gh issue list --state open --search "\"Upstream sync: Lichii\" in:title" \
+            --json number --jq '.[0].number // ""')
+          if [[ -n "$open" ]]; then
+            gh issue edit "$open" --title "$title" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
