@@ -19,7 +19,7 @@ Common::Net::Release MakeRelease(std::string tag, std::string filename) {
         {"prerelease", true},
         {"assets",
          {{{"browser_download_url",
-            "https://github.com/zortos293/Lichii/releases/download/" + tag + "/" + filename}}}},
+            DownloadBase() + tag + "/" + filename}}}},
     };
     return Common::Net::Release::FromJson(json, "https://api.github.com", "zortos293/Lichii")
         .value();
@@ -29,9 +29,9 @@ Common::Net::Release MakeRelease(std::string tag, std::string filename) {
 
 TEST_CASE("Lichii updates compare build numbers, not tag strings", "[updater]") {
     const auto releases = std::array{
-        MakeRelease("build-9", "lichii-windows-x86_64.zip"),
-        MakeRelease("build-100", "lichii-windows-x86_64.zip"),
-        MakeRelease("build-99", "lichii-windows-x86_64.zip"),
+        MakeRelease("build-9", "arnix-windows-x86_64.zip"),
+        MakeRelease("build-100", "arnix-windows-x86_64.zip"),
+        MakeRelease("build-99", "arnix-windows-x86_64.zip"),
     };
     const auto update = UpdateChecker::SelectUpdate(releases, "build-70", "windows-x86_64");
     REQUIRE(update);
@@ -45,12 +45,12 @@ TEST_CASE("Lichii ignores dev builds and malformed release tags", "[updater]") {
     const std::string tag =
         GENERATE("", "nx2", "v0.2.0", "abc123-nx2", "nx2-build-71", "build-", "build-0", "build--1",
                  "build-+71", "build-71junk", "build- 71", "build-18446744073709551616");
-    const auto releases = std::array{MakeRelease("build-71", "lichii-windows-x86_64.zip")};
+    const auto releases = std::array{MakeRelease("build-71", "arnix-windows-x86_64.zip")};
     CHECK_FALSE(UpdateChecker::SelectUpdate(releases, tag, "windows-x86_64"));
     auto invalid = releases;
     invalid[0].tag = tag;
-    invalid[0].assets = {"https://github.com/zortos293/Lichii/releases/download/" + tag +
-                         "/lichii-windows-x86_64.zip"};
+    invalid[0].assets = {DownloadBase() + tag +
+                         "/arnix-windows-x86_64.zip"};
     CHECK_FALSE(UpdateChecker::SelectUpdate(invalid, "build-70", "windows-x86_64"));
 }
 
@@ -65,8 +65,8 @@ TEST_CASE("Only builds with a release tag and platform compare against releases"
 
 TEST_CASE("A build newer than every release is never offered an older one", "[updater]") {
     const auto releases = std::array{
-        MakeRelease("build-250", "lichii-windows-x86_64.zip"),
-        MakeRelease("build-249", "lichii-windows-x86_64.zip"),
+        MakeRelease("build-250", "arnix-windows-x86_64.zip"),
+        MakeRelease("build-249", "arnix-windows-x86_64.zip"),
     };
     CHECK_FALSE(UpdateChecker::SelectUpdate(releases, "build-260", "windows-x86_64"));
     CHECK_FALSE(UpdateChecker::SelectUpdate(releases, "build-250", "windows-x86_64"));
@@ -86,13 +86,13 @@ TEST_CASE("Lichii selects only the matching platform and PGO variant", "[updater
           "macos-arm64.zip", "linux-x86_64.AppImage", "linux-x86_64-pgo.AppImage",
           "linux-aarch64.AppImage", "linux-aarch64-pgo.AppImage"}) {
         release.assets.push_back(
-            "https://github.com/zortos293/Lichii/releases/download/build-71/lichii-" +
+            DownloadBase() + "build-71/arnix-" +
             std::string{name});
     }
     const auto selected = release.GetPlatformAssets(platform);
     REQUIRE(selected.size() == 1);
     CHECK(selected[0].filename ==
-          "lichii-" + platform + (platform.starts_with("linux-") ? ".AppImage" : ".zip"));
+          "arnix-" + platform + (platform.starts_with("linux-") ? ".AppImage" : ".zip"));
     CHECK(selected[0].url == "https://github.com");
     CHECK(selected[0].path ==
           "/zortos293/Lichii/releases/download/build-71/" + selected[0].filename);
@@ -102,14 +102,14 @@ TEST_CASE("Lichii selects only the matching platform and PGO variant", "[updater
 
 TEST_CASE("Lichii skips releases without its asset and falls back to Linux archives", "[updater]") {
     const auto releases = std::array{
-        MakeRelease("build-73", "lichii-linux-x86_64.AppImage"),
-        MakeRelease("build-71", "lichii-linux-x86_64-pgo.tar.gz"),
-        MakeRelease("build-72", "lichii-linux-aarch64-pgo.AppImage"),
+        MakeRelease("build-73", "arnix-linux-x86_64.AppImage"),
+        MakeRelease("build-71", "arnix-linux-x86_64-pgo.tar.gz"),
+        MakeRelease("build-72", "arnix-linux-aarch64-pgo.AppImage"),
     };
     const auto update = UpdateChecker::SelectUpdate(releases, "build-70", "linux-x86_64");
     REQUIRE(update);
     CHECK(update->tag == "build-73");
-    CHECK(update->GetPlatformAssets("linux-x86_64")[0].filename == "lichii-linux-x86_64.AppImage");
+    CHECK(update->GetPlatformAssets("linux-x86_64")[0].filename == "arnix-linux-x86_64.AppImage");
     CHECK_FALSE(UpdateChecker::SelectUpdate(releases, "build-70", "windows-x86_64"));
 
     const auto archive = UpdateChecker::SelectUpdate(releases, "build-70", "linux-x86_64-pgo",
@@ -117,25 +117,25 @@ TEST_CASE("Lichii skips releases without its asset and falls back to Linux archi
     REQUIRE(archive);
     CHECK(archive->tag == "build-71");
     CHECK(archive->GetPlatformAssets("linux-x86_64-pgo", Common::Net::LinuxPackage::Archive)[0]
-              .filename == "lichii-linux-x86_64-pgo.tar.gz");
+              .filename == "arnix-linux-x86_64-pgo.tar.gz");
 }
 
 TEST_CASE("PGO builds fall back to the standard asset, standard builds never get PGO", "[updater]") {
-    auto release = MakeRelease("build-71", "lichii-windows-x86_64.zip");
+    auto release = MakeRelease("build-71", "arnix-windows-x86_64.zip");
     const auto pgo = release.GetPlatformAssets("windows-x86_64-pgo");
     REQUIRE(pgo.size() == 1);
     CHECK(pgo[0].name == "Standard");
-    CHECK(pgo[0].filename == "lichii-windows-x86_64.zip");
+    CHECK(pgo[0].filename == "arnix-windows-x86_64.zip");
 
     release.assets.push_back(
-        "https://github.com/zortos293/Lichii/releases/download/build-71/lichii-windows-x86_64-pgo.zip");
+        DownloadBase() + "build-71/arnix-windows-x86_64-pgo.zip");
     const auto preferred = release.GetPlatformAssets("windows-x86_64-pgo");
     REQUIRE(preferred.size() == 1);
     CHECK(preferred[0].name == "PGO");
-    CHECK(preferred[0].filename == "lichii-windows-x86_64-pgo.zip");
-    CHECK(release.GetPlatformAssets("windows-x86_64")[0].filename == "lichii-windows-x86_64.zip");
+    CHECK(preferred[0].filename == "arnix-windows-x86_64-pgo.zip");
+    CHECK(release.GetPlatformAssets("windows-x86_64")[0].filename == "arnix-windows-x86_64.zip");
 
-    const auto pgo_only = MakeRelease("build-72", "lichii-windows-x86_64-pgo.zip");
+    const auto pgo_only = MakeRelease("build-72", "arnix-windows-x86_64-pgo.zip");
     CHECK(pgo_only.GetPlatformAssets("windows-x86_64").empty());
     CHECK_FALSE(UpdateChecker::SelectUpdate(std::array{pgo_only}, "build-70", "windows-x86_64"));
     CHECK(UpdateChecker::SelectUpdate(std::array{pgo_only}, "build-70", "windows-x86_64-pgo"));
@@ -143,15 +143,15 @@ TEST_CASE("PGO builds fall back to the standard asset, standard builds never get
 }
 
 TEST_CASE("Linux installs only get the package they were installed from", "[updater]") {
-    auto release = MakeRelease("build-71", "lichii-linux-x86_64.AppImage");
+    auto release = MakeRelease("build-71", "arnix-linux-x86_64.AppImage");
     release.assets.push_back(
-        "https://github.com/zortos293/Lichii/releases/download/build-71/lichii-linux-x86_64.tar.gz");
+        DownloadBase() + "build-71/arnix-linux-x86_64.tar.gz");
     CHECK(release.GetPlatformAssets("linux-x86_64", Common::Net::LinuxPackage::AppImage)[0]
-              .filename == "lichii-linux-x86_64.AppImage");
+              .filename == "arnix-linux-x86_64.AppImage");
     CHECK(release.GetPlatformAssets("linux-x86_64", Common::Net::LinuxPackage::Archive)[0]
-              .filename == "lichii-linux-x86_64.tar.gz");
+              .filename == "arnix-linux-x86_64.tar.gz");
 
-    const auto appimage_only = MakeRelease("build-72", "lichii-linux-x86_64.AppImage");
+    const auto appimage_only = MakeRelease("build-72", "arnix-linux-x86_64.AppImage");
     CHECK(appimage_only.GetPlatformAssets("linux-x86_64", Common::Net::LinuxPackage::Archive)
               .empty());
 }
@@ -163,10 +163,10 @@ TEST_CASE("Linux ARM64 PGO installs update to the newer standard package", "[upd
     const std::string other_extension =
         package == LinuxPackage::AppImage ? ".tar.gz" : ".AppImage";
     const auto releases = std::array{
-        MakeRelease("build-501", "lichii-linux-aarch64-pgo" + extension),
-        MakeRelease("build-502", "lichii-linux-aarch64" + extension),
-        MakeRelease("build-503", "lichii-linux-x86_64-pgo" + extension),
-        MakeRelease("build-504", "lichii-linux-aarch64" + other_extension),
+        MakeRelease("build-501", "arnix-linux-aarch64-pgo" + extension),
+        MakeRelease("build-502", "arnix-linux-aarch64" + extension),
+        MakeRelease("build-503", "arnix-linux-x86_64-pgo" + extension),
+        MakeRelease("build-504", "arnix-linux-aarch64" + other_extension),
     };
     const auto update = UpdateChecker::SelectUpdate(releases, "build-500", "linux-aarch64-pgo",
                                                     package);
@@ -175,7 +175,7 @@ TEST_CASE("Linux ARM64 PGO installs update to the newer standard package", "[upd
     const auto assets = update->GetPlatformAssets("linux-aarch64-pgo", package);
     REQUIRE(assets.size() == 1);
     CHECK(assets[0].name == "Standard");
-    CHECK(assets[0].filename == "lichii-linux-aarch64" + extension);
+    CHECK(assets[0].filename == "arnix-linux-aarch64" + extension);
 }
 
 TEST_CASE("Asset digest and size come from the release JSON", "[updater]") {
@@ -184,18 +184,18 @@ TEST_CASE("Asset digest and size come from the release JSON", "[updater]") {
         {"tag_name", "build-71"},
         {"assets",
          {{{"browser_download_url",
-            "https://github.com/zortos293/Lichii/releases/download/build-71/"
-            "lichii-windows-x86_64.zip"},
+            DownloadBase() + "build-71/"
+            "arnix-windows-x86_64.zip"},
            {"size", u64{1234}},
            {"digest", "sha256:" + sha}},
           {{"browser_download_url",
-            "https://github.com/zortos293/Lichii/releases/download/build-71/"
-            "lichii-linux-x86_64.AppImage"},
+            DownloadBase() + "build-71/"
+            "arnix-linux-x86_64.AppImage"},
            {"size", u64{5}},
            {"digest", "sha256:zz"}},
           {{"browser_download_url",
-            "https://github.com/zortos293/Lichii/releases/download/build-71/"
-            "lichii-linux-x86_64.tar.gz"},
+            DownloadBase() + "build-71/"
+            "arnix-linux-x86_64.tar.gz"},
            {"digest", "md5:abc"}}}},
     };
     const auto release =
@@ -226,13 +226,13 @@ TEST_CASE("Failed release requests are classified by status", "[updater]") {
 
 TEST_CASE("Lichii does not select Eden or lookalike download URLs", "[updater]") {
     const std::string url = GENERATE(
-        "https://github.com/eden-emu/eden/releases/download/build-71/lichii-windows-x86_64.zip",
-        "https://github.com/zortos293/Lichii/releases/download/build-70/lichii-windows-x86_64.zip",
-        "https://github.com/zortos293/Lichii/releases/download/build-71/"
+        "https://github.com/eden-emu/eden/releases/download/build-71/arnix-windows-x86_64.zip",
+        DownloadBase() + "build-70/arnix-windows-x86_64.zip",
+        DownloadBase() + "build-71/"
         "not-lichii-windows-x86_64.zip",
         "https://github.com.example.com/zortos293/Lichii/releases/download/build-71/"
-        "lichii-windows-x86_64.zip");
-    auto release = MakeRelease("build-71", "lichii-windows-x86_64.zip");
+        "arnix-windows-x86_64.zip");
+    auto release = MakeRelease("build-71", "arnix-windows-x86_64.zip");
     release.assets = {url};
     CHECK(release.GetPlatformAssets("windows-x86_64").empty());
 }
@@ -285,7 +285,7 @@ constexpr std::string_view NightlyCommit = "111111111111111111111111111111111111
 constexpr std::string_view OtherCommit = "2222222222222222222222222222222222222222";
 
 Common::Net::Release MakeNightly(std::string_view commit,
-                                 std::string filename = "lichii-windows-x86_64.zip") {
+                                 std::string filename = "arnix-windows-x86_64.zip") {
     const nlohmann::json json{
         {"tag_name", "nightly"},
         {"name", "Lichii nightly"},
@@ -353,7 +353,7 @@ TEST_CASE("A nightly build is offered the nightly of another commit", "[updater]
 }
 
 TEST_CASE("Switching channels offers the other channel's newest build as a switch", "[updater]") {
-    const auto nightly = MakeNightly(NightlyCommit, "lichii-linux-x86_64.tar.gz");
+    const auto nightly = MakeNightly(NightlyCommit, "arnix-linux-x86_64.tar.gz");
     const auto to_nightly = UpdateChecker::SelectNightly(
         nightly, "build-596", OtherCommit, "linux-x86_64", Common::Net::LinuxPackage::Archive);
     REQUIRE(to_nightly);
@@ -364,8 +364,8 @@ TEST_CASE("Switching channels offers the other channel's newest build as a switc
     // Stable never offers the nightly, and a nightly build gets the newest stable release even
     // when its number is lower than the run that built the nightly.
     const auto releases = std::array{
-        MakeRelease("build-596", "lichii-linux-x86_64.tar.gz"),
-        MakeRelease("build-457", "lichii-linux-x86_64.tar.gz"),
+        MakeRelease("build-596", "arnix-linux-x86_64.tar.gz"),
+        MakeRelease("build-457", "arnix-linux-x86_64.tar.gz"),
         nightly,
     };
     const auto stable = UpdateChecker::SelectUpdate(releases, "nightly", "linux-x86_64",
@@ -382,6 +382,6 @@ TEST_CASE("Skipping a nightly skips only that commit", "[updater]") {
           "nightly@" + std::string{NightlyCommit});
     CHECK(UpdateChecker::SkipKey(MakeNightly(OtherCommit)) !=
           UpdateChecker::SkipKey(MakeNightly(NightlyCommit)));
-    CHECK(UpdateChecker::SkipKey(MakeRelease("build-596", "lichii-windows-x86_64.zip")) ==
+    CHECK(UpdateChecker::SkipKey(MakeRelease("build-596", "arnix-windows-x86_64.zip")) ==
           "build-596");
 }
