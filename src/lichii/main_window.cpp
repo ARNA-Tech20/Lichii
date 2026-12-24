@@ -8062,6 +8062,7 @@ void MainWindow::AutoInstallUpdates(bool report) {
             case ContentManager::InstallResult::BaseInstallAttempted:
                 base_games << QFileInfo(file).fileName();
                 break;
+            case ContentManager::InstallResult::PartialFailure:
             case ContentManager::InstallResult::Failure:
                 failed << QFileInfo(file).fileName();
                 break;
@@ -8330,14 +8331,16 @@ void MainWindow::WarnAboutPowerSaving() {
     if (!GetSystemPowerStatus(&power)) {
         return;
     }
-    const bool on_battery = power.ACLineStatus == 0;
+    // A handheld on battery is the normal way to play, and Arnix's battery saver looks after it.
+    const bool on_battery =
+        power.ACLineStatus == 0 && config->ArnixValue("battery_mode") == "off";
     const bool saver = power.SystemStatusFlag == 1;
     if (!on_battery && !saver) {
         return;
     }
     power_warning_shown = true;
-    QString text = on_battery ? tr("Your computer is running on battery.")
-                              : tr("Battery saver is on.");
+    QString text = saver ? tr("Windows battery saver is on.")
+                         : tr("Your computer is running on battery.");
     text += QStringLiteral(" ") +
             tr("Windows slows the processor down to save power, so games run noticeably slower.\n\n"
                "For the best speed: plug in the charger, turn battery saver off, and set "
@@ -8357,7 +8360,7 @@ void MainWindow::WarnAboutPowerSaving() {
 // far more than any graphics setting; ask to close other programs first.
 void MainWindow::WarnAboutLowMemory() {
     const u64 total = Common::GetMemInfo().TotalPhysicalMemory;
-    const u64 available = Common::GetAvailablePhysicalMemory();
+    const u64 available = Common::GetAvailablePhysicalMemory().value_or(0);
     if (low_memory_warning_shown || available == 0 || !Common::IsLowOnMemory(available, total) ||
         config->ArnixValue("low_memory_warning") == "off") {
         return;
