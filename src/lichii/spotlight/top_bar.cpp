@@ -582,7 +582,7 @@ TopBar::TopBar(GameListSearchField* search, QMenu* add, QAction* settings, QMenu
     logo->setAttribute(Qt::WA_TransparentForMouseEvents);
     row->addWidget(logo);
 
-    auto* wordmark = new QLabel(tr("Lichii"), this);
+    auto* wordmark = new QLabel(tr("Arnix"), this);
     wordmark->setFont(DisplayFont(18));
     wordmark->setAttribute(Qt::WA_TransparentForMouseEvents);
     row->addWidget(wordmark);

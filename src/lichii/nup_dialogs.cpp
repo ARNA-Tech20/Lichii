@@ -60,7 +60,7 @@ QWidget#archiveCard QLineEdit {
     color: #ffffff;
 }
 QWidget#archiveCard QLineEdit:hover { border-color: rgba(255, 255, 255, 61); }
-QWidget#archiveCard QLineEdit:focus { border-color: #ff6b95; }
+QWidget#archiveCard QLineEdit:focus { border-color: #2dd4bf; }
 QWidget#archiveCard QLineEdit:disabled {
     color: rgba(255, 255, 255, 92);
     border-color: rgba(255, 255, 255, 20);
@@ -73,7 +73,7 @@ QWidget#archiveCard QProgressBar {
     max-height: 8px;
 }
 QWidget#archiveCard QProgressBar::chunk {
-    background-color: #ff6b95;
+    background-color: #2dd4bf;
     border-radius: 4px;
 }
 )";
@@ -982,7 +982,7 @@ ArchiveConvertDialog::ArchiveConvertDialog(Format format_, bool offer_other, QWi
     formats->setSpacing(12);
     auto* nup_card = new FormatCard(
         QStringLiteral("archive"), tr("NUP"),
-        tr("Lichii archive for loose dumps. Fast to load, keeps updates."), nup, card);
+        tr("Arnix archive for loose dumps. Fast to load, keeps updates."), nup, card);
     auto* nx_card = new FormatCard(QStringLiteral("cube"), tr("NX"),
                                    tr("Compressed archive from a dump, NUP, NSP or XCI."), !nup,
                                    card);
@@ -1495,7 +1495,7 @@ ArchiveEditDialog::ArchiveEditDialog(Format format_, const std::filesystem::path
     body->addLayout(details);
 
     body->addWidget(NoteStrip(tr("Writes into the archive file. Game data stays untouched. "
-                                 "Lichii-only artwork lives in Game settings → Artwork."),
+                                 "Arnix-only artwork lives in Game settings → Artwork."),
                               card));
     AddButtons(tr("Save to file"), QStringLiteral("floppy-disk"),
                FileBadge(nup ? tr("NUP") : tr("NX"), ToQString(archive), card));

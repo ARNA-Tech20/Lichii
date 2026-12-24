@@ -685,7 +685,7 @@ void ConfigurePerGame::BuildSettings() {
                           : tr("How this game looks in your library. Stays on this PC."),
         QStringLiteral("image"), Tints::Gold(), {}, true);
     const int info = settings_page->AddCategory(
-        tr("Info"), tr("What Lichii knows about this game and its file"), QStringLiteral("info"),
+        tr("Info"), tr("What Arnix knows about this game and its file"), QStringLiteral("info"),
         Tints::Lavender(), tr("Info and file"), true);
     const int cpu = settings_page->AddCategory(
         tr("CPU"),
@@ -962,7 +962,7 @@ void ConfigurePerGame::BuildSettings() {
         settings_page->AddBlock(
             controls,
             SettingsPage::Note(
-                tr("If a profile no longer exists, Lichii falls back to its usual input "
+                tr("If a profile no longer exists, Arnix falls back to its usual input "
                    "configuration.")),
             {});
     });
@@ -1401,7 +1401,7 @@ void ConfigurePerGame::BuildArtworkPage(int category) {
     layout->addLayout(top);
 
     auto* detecting = new QLabel(
-        tr("Lichii is looking for an icon. Wait for detection before closing Game Settings."));
+        tr("Arnix is looking for an icon. Wait for detection before closing Game Settings."));
     artwork_detecting = NoteStrip(detecting, NoteKind::Info);
     artwork_detecting->setVisible(detect_watcher.isRunning());
     layout->addWidget(artwork_detecting);

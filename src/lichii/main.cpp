@@ -98,7 +98,7 @@ void EndOnX11ConnectionLoss(QtMsgType type, const QMessageLogContext& context,
         std::fprintf(stderr, "%s\n", text.constData());
     }
     if (IsX11LossFollowedByExit(type, context, message)) {
-        std::fputs("Lichii: X server connection lost, ending the process without exit handlers\n",
+        std::fputs("Arnix: X server connection lost, ending the process without exit handlers\n",
                    stderr);
         std::fflush(stderr);
         std::_Exit(1);
@@ -163,7 +163,7 @@ static void PrintInformation(const std::string& text) {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (out == nullptr || out == INVALID_HANDLE_VALUE || GetFileType(out) == FILE_TYPE_UNKNOWN) {
         if (!AttachConsole(ATTACH_PARENT_PROCESS) || !freopen("CONOUT$", "w", stdout)) {
-            MessageBoxW(nullptr, Common::UTF8ToUTF16W(text).c_str(), L"Lichii",
+            MessageBoxW(nullptr, Common::UTF8ToUTF16W(text).c_str(), L"Arnix",
                         MB_OK | MB_ICONINFORMATION);
             return;
         }
@@ -374,7 +374,7 @@ int main(int argc, char* argv[]) {
         return app.exec();
     } catch (const std::exception& exception) {
         Spotlight::StartupPrompt::Notify(nullptr, Spotlight::StartupPrompt::Tone::Error,
-                                         QObject::tr("Lichii startup stopped"),
+                                         QObject::tr("Arnix startup stopped"),
                                          QString::fromUtf8(exception.what()));
         return EXIT_FAILURE;
     }

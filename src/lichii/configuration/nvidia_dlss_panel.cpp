@@ -530,7 +530,7 @@ void NvidiaDlssPanel::Download() {
     }
     if (!GraphicsPanel::ConfirmDownload(
             this, Tr("Download NVIDIA DLSS"),
-            Tr("Lichii will download %1 from NVIDIA's Streamline %2 release on GitHub into %3.\n\n"
+            Tr("Arnix will download %1 from NVIDIA's Streamline %2 release on GitHub into %3.\n\n"
                "These files are NVIDIA's, under NVIDIA's licence terms below.")
                 .arg(names.join(QStringLiteral(", ")), QString::fromLatin1(RELEASE_VERSION),
                      PathText(folder)),

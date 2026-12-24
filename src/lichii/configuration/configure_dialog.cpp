@@ -953,10 +953,10 @@ void ConfigureDialog::BuildSettings() {
     connect(settings_page, &SettingsPage::BackRequested, this, &QDialog::accept);
 
     const int general =
-        settings_page->AddCategory(tr("General"), tr("How Lichii looks and behaves"),
+        settings_page->AddCategory(tr("General"), tr("How Arnix looks and behaves"),
                                    QStringLiteral("globe"), Color::Accent());
     const int library = settings_page->AddCategory(
-        tr("Library"), tr("Where Lichii looks for games, updates and DLC"),
+        tr("Library"), tr("Where Arnix looks for games, updates and DLC"),
         QStringLiteral("folder"), Tints::Green());
     const int graphics = settings_page->AddCategory(
         tr("Graphics"), tr("Preset first; everything else follows it unless you change it"),
@@ -1431,7 +1431,7 @@ void ConfigureDialog::BuildSettings() {
                  .arg(tr("Sound output mode"), tr("Mono, Stereo or Surround.")),
              QStringLiteral("muteWhenInBackground|%1|%2")
                  .arg(tr("Mute audio when in background"),
-                      tr("Silence Lichii while another window has focus."))}}});
+                      tr("Silence Arnix while another window has focus."))}}});
 
     settings_page->SetAdvancedSections(
         system_page,
@@ -2063,13 +2063,13 @@ void ConfigureDialog::BuildGeneral(int general, int library, int controls) {
     AddSettingRow(
         look_rows, general_tab.get(), UISettings::values.system_title_bar,
         tr("Use system title bar"),
-        tr("Your desktop draws the title bar. Restart Lichii to apply."),
+        tr("Your desktop draws the title bar. Restart Arnix to apply."),
         QStringLiteral("frame-corners"), Tints::Lavender());
 #endif
 
     auto* play_rows = settings_page->AddSection(general, tr("While you play"));
     AddSettingRow(play_rows, general_tab.get(), UISettings::values.pause_when_in_background,
-                  tr("Pause when Lichii is in the background"),
+                  tr("Pause when Arnix is in the background"),
                   tr("The game waits while you use another window"), QStringLiteral("pause"),
                   Tints::Gold());
     AddSettingRow(play_rows, general_tab.get(), UISettings::values.confirm_before_stopping,
@@ -2080,7 +2080,7 @@ void ConfigureDialog::BuildGeneral(int general, int library, int controls) {
     auto* privacy_rows = settings_page->AddSection(general, tr("Updates and privacy"));
 #ifdef ENABLE_UPDATE_CHECKER
     AddSettingRow(privacy_rows, general_tab.get(), UISettings::values.check_for_updates,
-                  tr("Check for updates when Lichii starts"), {}, QStringLiteral("arrow-circle-up"),
+                  tr("Check for updates when Arnix starts"), {}, QStringLiteral("arrow-circle-up"),
                   Tints::Green());
 #endif
     if (auto* discord = web_tab->findChild<QCheckBox*>(QStringLiteral("toggle_discordrpc"))) {
@@ -2151,7 +2151,7 @@ void ConfigureDialog::BuildLibrary(int library) {
         }
         if (external_list->count() == 0) {
             SettingsPage::AddRow(external_rows, tr("No update and DLC folders"),
-                                 tr("Lichii reads updates and DLC from them without installing"),
+                                 tr("Arnix reads updates and DLC from them without installing"),
                                  QStringLiteral("cloud-arrow-down"), Color::Accent(), nullptr);
         }
     };

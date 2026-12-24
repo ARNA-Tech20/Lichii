@@ -197,7 +197,7 @@ WhatsNewDialog::WhatsNewDialog(quint32 build, QDate build_date, bool include_pen
                                QWidget* parent)
     : Spotlight::Dialog(parent), releases(LoadReleases(build, build_date, include_pending)) {
     setObjectName(QStringLiteral("WhatsNewDialog"));
-    setWindowTitle(tr("What's new in Lichii"));
+    setWindowTitle(tr("What's new in Arnix"));
     SetIcon(u"newspaper", Spotlight::Color::Accent());
     const QIcon icon(QString::fromLatin1(app_icon));
     setWindowIcon(icon);
@@ -299,7 +299,7 @@ void WhatsNewDialog::ShowRelease(qsizetype index) {
     }
     current_index = index;
     const auto& release = releases[index];
-    const auto build = release.build ? tr("Lichii build %1").arg(release.build) : tr("Lichii");
+    const auto build = release.build ? tr("Arnix build %1").arg(release.build) : tr("Arnix");
     metadata->setText(
         release.preview ? tr("Coming in the next release (preview)")
         : release.date.isValid()

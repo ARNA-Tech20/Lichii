@@ -299,7 +299,7 @@ void ShaderWarmDialog::OnFinished(const ShaderWarm::Result& result, bool stopped
         text = tr("Shader precache is ready.") + QLatin1Char('\n');
         if (result.compute_programs == 0) {
             text += result.archives == 0 && result.packs == 0
-                        ? tr("This game keeps its shaders in a format Lichii can't read, so none "
+                        ? tr("This game keeps its shaders in a format Arnix can't read, so none "
                              "are prepared from the game files.")
                         : tr("The game files have no compute shaders to prepare.");
         } else {

@@ -103,7 +103,7 @@ Lobby::Lobby(QWidget* parent, QStandardItemModel* list,
         "QTreeView#LobbyRooms { background-color: rgba(255, 255, 255, 13); "
         "border: 1px solid rgba(255, 255, 255, 20); border-radius: 18px; padding: 0 0 4px 0; }"
         "QTreeView#LobbyRooms::item { padding: 11px 0; border: 0; }"
-        "QTreeView#LobbyRooms::item:selected { background-color: rgba(255, 107, 149, 36); "
+        "QTreeView#LobbyRooms::item:selected { background-color: rgba(45, 212, 191, 36); "
         "color: #ffffff; }"
         "QTreeView#LobbyRooms QHeaderView::section { background-color: rgba(255, 255, 255, 15); "
         "color: rgba(255, 255, 255, 158); border: 0; height: 40px; padding: 0 12px; "

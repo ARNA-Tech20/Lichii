@@ -180,7 +180,7 @@ QString ErrorText(Error error) {
         return QCoreApplication::translate("IiDB", "iiDB could not find that game or image.");
     case Error::RateLimited:
         return QCoreApplication::translate("IiDB",
-                                           "iiDB asked Lichii to wait before trying again.");
+                                           "iiDB asked Arnix to wait before trying again.");
     case Error::TimedOut:
         return QCoreApplication::translate("IiDB",
                                            "The iiDB request timed out. Try again when ready.");

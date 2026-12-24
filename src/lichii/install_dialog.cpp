@@ -94,7 +94,7 @@ private:
 InstallDialog::InstallDialog(QWidget* parent, const QStringList& files)
     : Spotlight::Dialog(parent) {
     setWindowTitle(tr("Install to the system"));
-    SetSubtitle(tr("Copies games, updates and DLC into Lichii\u2019s system storage (NAND)."));
+    SetSubtitle(tr("Copies games, updates and DLC into Arnix\u2019s system storage (NAND)."));
     SetIcon(u"download-simple", Spotlight::Color::Accent());
     SetCardWidth(600);
 

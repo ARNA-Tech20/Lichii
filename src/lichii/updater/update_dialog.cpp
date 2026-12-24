@@ -343,7 +343,7 @@ void UpdateDialog::InstallInPlace(const std::filesystem::path& target) {
     const UpdateInstaller::Lock lock{UpdateInstaller::LockPath(target)};
     if (!lock.Held()) {
         QtCommon::Frontend::Critical(tr("Failed to install the update"),
-                                     tr("Another Lichii window is already updating this "
+                                     tr("Another Arnix window is already updating this "
                                         "installation."));
         return;
     }
@@ -422,7 +422,7 @@ void UpdateDialog::InstallOnRestart(const std::filesystem::path& exe) {
 
     const auto button = QtCommon::Frontend::Success(
         tr("Update Ready"),
-        tr("Lichii will close, install the update and start again. The previous version, "
+        tr("Arnix will close, install the update and start again. The previous version, "
            "settings and data are kept. Restart now?"),
         QtCommon::Frontend::Yes | QtCommon::Frontend::No);
     if (button != QtCommon::Frontend::Yes ||

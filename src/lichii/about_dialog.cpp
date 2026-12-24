@@ -114,7 +114,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
     const auto lichii_build_version = override_build.empty() ? lichii_build : override_build;
 
     setObjectName(QStringLiteral("AboutDialog"));
-    setWindowTitle(tr("About Lichii"));
+    setWindowTitle(tr("About Arnix"));
     setFixedWidth(540);
 
     auto* layout = new QVBoxLayout(this);
@@ -130,7 +130,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
     identity_row->addWidget(logo);
     auto* identity = new QVBoxLayout;
     identity->setSpacing(4);
-    auto* name = new QLabel(QStringLiteral("Lichii"), this);
+    auto* name = new QLabel(QStringLiteral("Arnix"), this);
     name->setFont(Spotlight::DisplayFont(34));
     identity->addWidget(name);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -147,7 +147,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
 
     auto* about = AboutLabel(this, QStringLiteral("labelAbout"), Spotlight::Font(13, 400),
                              Spotlight::Color::TextSecondary());
-    about->setText(tr("Lichii is an experimental open-source emulator for the Nintendo Switch 2, "
+    about->setText(tr("Arnix is an experimental open-source emulator for the Nintendo Switch 2, "
                       "based on Eglantine and Eden.\n\nThis software should not be used to play "
                       "games you have not legally obtained."));
     layout->addWidget(about);
@@ -177,7 +177,7 @@ AboutDialog::AboutDialog(QWidget* parent) : Spotlight::Dialog(parent) {
 
     auto* liability = AboutLabel(this, QStringLiteral("labelLiability"), Spotlight::Font(13, 400),
                                  Spotlight::Color::TextSecondary());
-    liability->setText(tr("\"Nintendo Switch\" is a trademark of Nintendo. Lichii is not "
+    liability->setText(tr("\"Nintendo Switch\" is a trademark of Nintendo. Arnix is not "
                           "affiliated with Nintendo in any way."));
     layout->addWidget(liability);
 
