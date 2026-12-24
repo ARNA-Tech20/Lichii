@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/common_types.h"
+#include "common/crash_record.h"
 #include "common/logging.h"
 #include "video_core/vulkan_common/vk_enum_string_helper.h"
 #include "video_core/vulkan_common/vma.h"
@@ -103,6 +104,7 @@ void Load(VkDevice device, DeviceDispatch& dld) noexcept {
     X(vkCmdBlitImage);
     X(vkCmdClearAttachments);
     X(vkCmdClearColorImage);
+    X(vkCmdClearDepthStencilImage);
     X(vkCmdCopyBuffer);
     X(vkCmdCopyBufferToImage);
     X(vkCmdCopyImage);
@@ -124,6 +126,7 @@ void Load(VkDevice device, DeviceDispatch& dld) noexcept {
     X(vkCmdEndTransformFeedbackEXT);
     X(vkCmdEndDebugUtilsLabelEXT);
     X(vkCmdFillBuffer);
+    X(vkCmdUpdateBuffer);
     X(vkCmdPipelineBarrier);
     X(vkCmdPipelineBarrier2);
     X(vkCmdPushConstants);
@@ -350,6 +353,24 @@ bool Load(VkInstance instance, InstanceDispatch& dld) noexcept {
 #undef X
 }
 
+namespace {
+bool IsMemoryError(VkResult result) {
+    return result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+} // Anonymous namespace
+
+Exception::Exception(VkResult result_) : result{result_} {
+    if (IsMemoryError(result)) {
+        Common::CrashRecord::SetOutOfMemory(true);
+    }
+}
+
+Exception::~Exception() {
+    if (IsMemoryError(result)) {
+        Common::CrashRecord::SetOutOfMemory(false);
+    }
+}
+
 const char* Exception::what() const noexcept {
     return string_VkResult(result);
 }
@@ -550,13 +571,19 @@ Image::MemoryBlock Image::GetMemoryBlock() const noexcept {
     if (allocation == nullptr) {
         return {};
     }
+    if (cached_memory_block_valid) {
+        return cached_memory_block;
+    }
     VmaAllocationInfo2 info{};
     vmaGetAllocationInfo2(allocator, allocation, &info);
     if (info.dedicatedMemory) {
-        return {0, info.blockSize, info.allocationInfo.size};
+        cached_memory_block = {0, info.blockSize, info.allocationInfo.size};
+    } else {
+        cached_memory_block = {reinterpret_cast<u64>(info.allocationInfo.deviceMemory),
+                               info.blockSize, info.allocationInfo.size};
     }
-    return {reinterpret_cast<u64>(info.allocationInfo.deviceMemory), info.blockSize,
-            info.allocationInfo.size};
+    cached_memory_block_valid = true;
+    return cached_memory_block;
 }
 
 void Buffer::Flush() const {

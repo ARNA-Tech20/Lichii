@@ -100,6 +100,10 @@ ConfigureInputAdvanced::ConfigureInputAdvanced(Core::HID::HIDCore& hid_core_, QW
     ui->enable_raw_input->setVisible(false);
     ui->disable_wgi_xinput->setVisible(false);
 #endif
+#if !defined(LICHII_USE_QT_MULTIMEDIA)
+    ui->enable_ir_sensor->setVisible(false);
+    ui->camera_configure->setVisible(false);
+#endif
 
     LoadConfiguration();
 }
@@ -148,6 +152,7 @@ void ConfigureInputAdvanced::ApplyConfiguration() {
     Settings::values.enable_ring_controller = ui->enable_ring_controller->isChecked();
     Settings::values.enable_ir_sensor = ui->enable_ir_sensor->isChecked();
     Settings::values.enable_joycon_driver = ui->enable_joycon_driver->isChecked();
+    Settings::values.enable_joycon2link_direct = ui->enable_joycon2link_direct->isChecked();
     Settings::values.enable_procon_driver = ui->enable_procon_driver->isChecked();
     Settings::values.random_amiibo_id = ui->random_amiibo_id->isChecked();
 }
@@ -187,6 +192,7 @@ void ConfigureInputAdvanced::LoadConfiguration() {
     ui->enable_ring_controller->setChecked(Settings::values.enable_ring_controller.GetValue());
     ui->enable_ir_sensor->setChecked(Settings::values.enable_ir_sensor.GetValue());
     ui->enable_joycon_driver->setChecked(Settings::values.enable_joycon_driver.GetValue());
+    ui->enable_joycon2link_direct->setChecked(Settings::values.enable_joycon2link_direct.GetValue());
     ui->enable_procon_driver->setChecked(Settings::values.enable_procon_driver.GetValue());
     ui->random_amiibo_id->setChecked(Settings::values.random_amiibo_id.GetValue());
 
@@ -207,10 +213,5 @@ void ConfigureInputAdvanced::RetranslateUI() {
 
 void ConfigureInputAdvanced::UpdateUIEnabled() {
     ui->debug_configure->setEnabled(ui->debug_enabled->isChecked());
-    ui->touchscreen_advanced->setEnabled(ui->touchscreen_enabled->isChecked());
     ui->ring_controller_configure->setEnabled(ui->enable_ring_controller->isChecked());
-#if !defined(LICHII_USE_QT_MULTIMEDIA)
-    ui->enable_ir_sensor->setEnabled(false);
-    ui->camera_configure->setEnabled(false);
-#endif
 }
