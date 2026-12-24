@@ -7856,7 +7856,7 @@ void MainWindow::StartTuner(u64 title_id, bool resolution_free) {
     battery_saver_frame_gen = false;
     battery_check_ticks = 0;
     auto& resolution = Settings::values.resolution_setup;
-    const auto run_at = [&resolution](int value) {
+    const auto run_at = [&](int value) {
         resolution.SetGlobal(false);
         resolution.SetValue(static_cast<Settings::ResolutionSetup>(value));
     };
