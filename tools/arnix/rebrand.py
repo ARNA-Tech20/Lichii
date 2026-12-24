@@ -81,7 +81,7 @@ def asset_names(path: pathlib.Path, text: str) -> str:
     text = re.sub(r'(?<=[/"])lichii-(?=(?:linux|windows|macos)\b|" \+)', "arnix-", text)
     text = re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/" \+ ',
                   "DownloadBase() + ", text)
-    return re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/(?=build-)',
+    return re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/(?=build-|nightly/)',
                   'DownloadBase() + "', text)
 
 

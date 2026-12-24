@@ -28,8 +28,10 @@ object ArnixAppUpdate {
 
     data class Release(val build: Int, val url: String, val page: String, val stable: Boolean)
 
+    // Test unless the player chose Stable, as on the PC: every build starts on Test, so Stable
+    // alone could hide new builds for weeks.
     fun testChannel(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHANNEL, "stable") == "test"
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHANNEL, "test") == "test"
 
     fun setTestChannel(context: Context, test: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

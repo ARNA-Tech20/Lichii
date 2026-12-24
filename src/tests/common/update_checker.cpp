@@ -305,7 +305,7 @@ Common::Net::Release MakeNightly(std::string_view commit,
         {"body", fmt::format("Nightly build of `nx2` at {}.", commit)},
         {"assets",
          {{{"browser_download_url",
-            "https://github.com/zortos293/Lichii/releases/download/nightly/" + filename}}}},
+            DownloadBase() + "nightly/" + filename}}}},
     };
     return Common::Net::Release::FromJson(json, "https://api.github.com", "zortos293/Lichii")
         .value();
