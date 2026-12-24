@@ -7631,7 +7631,7 @@ void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
             LOG_WARNING(Frontend, "Arnix: shader cache of {:016X} not shared this time ({})",
                         title_id, static_cast<int>(result.status));
         }
-        return result.added;
+        return result;
     };
     if (!starting) {
         // The game is over: nobody should wait for a cloud folder or a network share.
@@ -7650,11 +7650,14 @@ void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
     if (config->ArnixValue(seen_key) == stamp) {
         return;
     }
-    if (share() != 0) {
+    const auto result = share();
+    if (result.added != 0) {
         statusBar()->showMessage(
             tr("Shaders built on another PC were brought in: less stutter this time."), 8000);
     }
-    config->SetArnixValue(seen_key, stamp);
+    if (result.status == V2::WriteResult::Written) {
+        config->SetArnixValue(seen_key, stamp);
+    }
 }
 
 void MainWindow::CheckBatteryMode() {

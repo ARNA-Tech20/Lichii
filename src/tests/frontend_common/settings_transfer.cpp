@@ -11,6 +11,7 @@
 #include <system_error>
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
+#include "common/fs/fs_paths.h"
 #include "common/fs/path_util.h"
 #include "frontend_common/settings_transfer.h"
 #include "tests/common/restore_eden_path.h"
@@ -87,7 +88,7 @@ public:
     }
 
     fs::path Switches() const {
-        return root / "switches" / "lichii" / "nx2_switches.txt";
+        return root / "switches" / EDEN_DIR / "nx2_switches.txt";
     }
 
     std::string Data() const {
