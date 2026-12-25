@@ -65,6 +65,15 @@ class Symbolize(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "not abc"):
             symbolize.load(symbols, "abc")
 
+    def test_arnix_is_the_emulator_too(self):
+        program, symbols = build(self.root / "a")
+        program = program.rename(program.with_name("arnix"))
+        (symbols / "lichii.debug").rename(symbols / "arnix.debug")
+        found = symbolize.match(symbols, program.parent)
+        self.assertRegex(found, r"^[0-9a-f]{40}$")
+        modules = symbolize.load(symbols, found)
+        self.assertEqual(modules["lichii"], modules["arnix"])
+
     def test_address_gives_inlined_function_file_and_line(self):
         try:
             symbolize.find_symbolizer()

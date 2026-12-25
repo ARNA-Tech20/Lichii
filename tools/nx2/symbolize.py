@@ -106,6 +106,11 @@ def normal_id(text):
     return re.sub(r"[^0-9a-f]", "", text.lower())
 
 
+def main_program(names):
+    """Arnix: the emulator is arnix.exe on Windows and keeps Lichii's name on Linux."""
+    return next((name for name in ("arnix", "lichii") if name in names), None)
+
+
 def match(symbols, shipped):
     """Checks every symbol file against the program that ships, and returns lichii's ID."""
     ids = {}
@@ -115,9 +120,10 @@ def match(symbols, shipped):
         if not found or found != expected:
             sys.exit(f"{file} ({found}) does not match {program} ({expected})")
         ids[file.stem] = found
-    if "lichii" not in ids:
+    program = main_program(ids)
+    if not program:
         sys.exit(f"{symbols} has no symbols for lichii")
-    return ids["lichii"]
+    return ids[program]
 
 
 def gh(*args, missing_ok=False):
@@ -225,10 +231,13 @@ def load(directory, wanted):
             if binary_id(program) != binary_id(file):
                 sys.exit(f"{file.name} and {program.name} are from different builds")
             modules[file.stem] = program
-    if "lichii" not in modules:
+    program = main_program(modules)
+    if not program:
         sys.exit(f"{directory} has no symbols for lichii")
-    if wanted and binary_id(modules["lichii"]) != wanted:
-        sys.exit(f"{directory} holds {binary_id(modules['lichii'])}, not {wanted}")
+    if wanted and binary_id(modules[program]) != wanted:
+        sys.exit(f"{directory} holds {binary_id(modules[program])}, not {wanted}")
+    # Addresses without a module name mean the emulator, whatever its file is called.
+    modules.setdefault("lichii", modules[program])
     return modules
 
 
