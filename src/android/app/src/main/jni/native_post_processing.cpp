@@ -270,6 +270,15 @@ void Java_io_github_zortos293_lichii_utils_NativePostProcessing_arnixRestoreEffe
 #endif
 }
 
+// Arnix: the game has no effects of its own any more and uses the ones for all games.
+void Java_io_github_zortos293_lichii_utils_NativePostProcessing_arnixUseGlobalEffects(
+    JNIEnv* env, jobject obj) {
+#ifdef HAS_RESHADE
+    VideoCore::UseGlobalFxSettings();
+    VideoCore::FxChain::Instance().LoadFromSettings();
+#endif
+}
+
 void Java_io_github_zortos293_lichii_utils_NativePostProcessing_clearChain(JNIEnv* env, jobject obj) {
 #ifdef HAS_RESHADE
     VideoCore::FxChain::Instance().Clear();

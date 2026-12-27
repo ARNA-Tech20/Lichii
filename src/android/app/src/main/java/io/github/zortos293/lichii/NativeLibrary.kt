@@ -213,6 +213,48 @@ object NativeLibrary {
     /** Arnix: the shared folder now really holds what arnixSyncSave uploaded. */
     external fun arnixSyncCommit()
 
+    /** Arnix: the game starts; its save may have to be sent later if it can't be right after. */
+    external fun arnixSyncMarkPending(programId: String)
+
+    /** Arnix: the program ids of the games whose save the shared folder may not have yet. */
+    external fun arnixSyncPending(): Array<String>
+
+    /**
+     * Arnix: copies the game's saves to the backups on this phone when they changed. Returns the
+     * backup's path, "" when there was nothing new, or "!<reason>".
+     */
+    external fun arnixBackUpSaves(programId: String, name: String): String
+
+    /** Arnix: the folder of those backups, "<game> [<title id>]/<stamp>" below it. */
+    external fun arnixBackupFolder(): String
+
+    /**
+     * Arnix: merges this phone's settings ("key=value" lines in now) with the shared file. Returns
+     * the state to pass next time, the file to write ("" when it needs none), and what is in force.
+     */
+    external fun arnixMergeSettings(
+        state: String,
+        now: String,
+        shared: String,
+        nowMs: Long,
+        firstMs: Long
+    ): Array<String>
+
+    external fun arnixVersionListUrl(): String
+
+    /**
+     * Arnix: the games (program ids, comma separated) that have a newer version in the list. The
+     * first answer is what to pass as told next time, then "<id>|<installed>|<newest>|<new to the
+     * player: 1>" each. Empty when the file isn't the list.
+     */
+    external fun arnixNewerVersions(file: String, programIds: String, told: String): Array<String>
+
+    /** Arnix: as [installFileToNand], leaving out what is installed in the same or a newer version. */
+    external fun arnixInstallNewer(
+        filename: String,
+        callback: (max: Long, progress: Long) -> Boolean
+    ): Int
+
     /** Arnix: Save Sync looks after the profile in use from now on. */
     external fun arnixSyncUseProfile()
 

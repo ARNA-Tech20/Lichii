@@ -16,6 +16,9 @@
 #include <fmt/format.h>
 #include <codecvt>
 #include <cstdio>
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <cstring>
 #include <locale>
 #include <map>
@@ -92,8 +95,10 @@ extern "C" {
 #include "core/loader/loader.h"
 #include "frontend_common/config.h"
 #include "frontend_common/firmware_manager.h"
+#include "frontend_common/save_backup.h"
 #include "frontend_common/save_restore.h"
 #include "frontend_common/save_sync.h"
+#include "frontend_common/shared_settings.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/mod_import.h"
 #ifdef ENABLE_UPDATE_CHECKER
@@ -113,6 +118,7 @@ extern "C" {
 #include "video_core/vulkan_common/vulkan_surface.h"
 #include "video_core/shader_notify.h"
 #include "frontend_common/game_tuner.h"
+#include "frontend_common/game_versions.h"
 #include "network/announce_multiplayer_session.h"
 
 #define jconst [[maybe_unused]] const auto
@@ -863,6 +869,42 @@ std::string SyncProfileName(const std::string& folder) {
     return {};
 }
 
+/// Whether a profile of this phone has a save folder of this name, in either save layout
+bool IsSyncProfile(const std::string& folder) {
+    return std::ranges::any_of(
+        EmulationSession::GetInstance().System().GetProfileManager().GetAllUsers(),
+        [&folder](const Common::UUID& uuid) {
+            const u128 id = uuid.AsU128();
+            return uuid.IsValid() && (fmt::format("{:016X}{:016X}", id[1], id[0]) == folder ||
+                                      uuid.RawString() == folder);
+        });
+}
+
+std::filesystem::path SyncBackups() {
+    return Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync" / "backups";
+}
+
+/// What Automatic Save Backup keeps on this phone
+std::filesystem::path AutoBackups() {
+    return Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_backups";
+}
+
+std::string TextFrom(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+jobjectArray ToJStrings(JNIEnv* env, const std::vector<std::string>& texts) {
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(texts.size()),
+                                              Common::Android::GetStringClass(), nullptr);
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        jstring text = Common::Android::ToJString(env, texts[i]);
+        env->SetObjectArrayElement(result, static_cast<jsize>(i), text);
+        env->DeleteLocalRef(text);
+    }
+    return result;
+}
+
 std::filesystem::path PathFromUtf8(const std::string& text) {
     return std::filesystem::path{std::u8string(text.begin(), text.end())};
 }
@@ -909,8 +951,7 @@ void Java_io_github_zortos293_lichii_NativeLibrary_setAppDirectory(JNIEnv* env, 
     Common::FS::SetAppDirectory(Common::Android::GetJString(env, j_directory));
 }
 
-int Java_io_github_zortos293_lichii_NativeLibrary_installFileToNand(JNIEnv* env, jobject instance,
-                                                            jstring j_file, jobject jcallback) {
+static int InstallToNand(JNIEnv* env, jstring j_file, jobject jcallback, bool keep_newer) {
     auto jlambdaClass = env->GetObjectClass(jcallback);
     auto jlambdaInvokeMethod = env->GetMethodID(
         jlambdaClass, "invoke", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
@@ -924,7 +965,20 @@ int Java_io_github_zortos293_lichii_NativeLibrary_installFileToNand(JNIEnv* env,
     return static_cast<int>(
         ContentManager::InstallNSP(EmulationSession::GetInstance().System(),
                                    *EmulationSession::GetInstance().System().GetFilesystem(),
-                                   Common::Android::GetJString(env, j_file), callback));
+                                   Common::Android::GetJString(env, j_file), callback,
+                                   keep_newer));
+}
+
+int Java_io_github_zortos293_lichii_NativeLibrary_installFileToNand(JNIEnv* env, jobject instance,
+                                                            jstring j_file, jobject jcallback) {
+    return InstallToNand(env, j_file, jcallback, false);
+}
+
+// Arnix: as installFileToNand, but leaves out what is installed in the same or a newer version.
+int Java_io_github_zortos293_lichii_NativeLibrary_arnixInstallNewer(JNIEnv* env, jobject instance,
+                                                                    jstring j_file,
+                                                                    jobject jcallback) {
+    return InstallToNand(env, j_file, jcallback, true);
 }
 
 jboolean Java_io_github_zortos293_lichii_NativeLibrary_doesUpdateMatchProgram(JNIEnv* env, jobject jobj,
@@ -2612,21 +2666,136 @@ void Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncUseProfile(JNIEnv* e
     }
 }
 
-// Arnix: the saves that Save Sync replaced, "<title id, 16 hex digits>|<stamp>|<path>" each, the
-// newest of a game first.
+// Arnix: a game starts whose save the shared folder may not have when it is over.
+void Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncMarkPending(JNIEnv* env, jobject obj,
+                                                                        jstring j_program_id) {
+    const auto session = SyncSession({});
+    const u64 title_id = EmulationSession::GetProgramId(env, j_program_id);
+    const std::string bound = SaveSync::BoundProfile(session.state_dir);
+    if (title_id != 0 && !session.profile.folder.empty() &&
+        (bound == session.profile.folder || SyncProfileName(bound).empty())) {
+        SaveSync::MarkPending(session.state_dir, title_id, session.profile);
+    }
+}
+
+// Arnix: the program ids (decimal) of the games whose save still has to be sent.
+jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncPending(JNIEnv* env, jobject obj) {
+    const auto session = SyncSession({});
+    const std::string bound = SaveSync::BoundProfile(session.state_dir);
+    std::vector<std::string> games;
+    for (const auto& game : SaveSync::PendingGames(session.state_dir)) {
+        if (game.profile.folder != bound) {
+            SaveSync::ForgetPending(session.state_dir, game.title_id);
+        } else if (bound == session.profile.folder) {
+            games.push_back(std::to_string(game.title_id));
+        }
+    }
+    return ToJStrings(env, games);
+}
+
+// Arnix: copies the game's saves to this phone's backups when they changed since the last one.
+// Returns the path of the backup, "" when there is nothing new, or "!<reason>".
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixBackUpSaves(JNIEnv* env, jobject obj,
+                                                                       jstring j_program_id,
+                                                                       jstring j_name) {
+    const auto session = SyncSession({});
+    const u64 title_id = EmulationSession::GetProgramId(env, j_program_id);
+    if (title_id == 0) {
+        return Common::Android::ToJString(env, "");
+    }
+    const auto result = FrontendCommon::BackUpSaves(session.save_root, title_id,
+                                                    Common::Android::GetJString(env, j_name),
+                                                    AutoBackups(), session.stamp);
+    if (!result.error.empty()) {
+        LOG_ERROR(Frontend, "Save backup for {:016X} failed: {}", title_id, result.error);
+        return Common::Android::ToJString(env, "!" + result.error);
+    }
+    return Common::Android::ToJString(env, Common::FS::PathToUTF8String(result.snapshot));
+}
+
+// Arnix: where the automatic backups are, "<game> [<title id>]/<stamp>" below it.
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixBackupFolder(JNIEnv* env, jobject obj) {
+    return Common::Android::ToJString(env, Common::FS::PathToUTF8String(AutoBackups()));
+}
+
+// Arnix: merges this phone's settings with the shared ones. state: what the last call gave, now:
+// "key=value" lines, first_ms: when they changed for a phone that has no state yet. Returns the
+// new state, the file to write ("" when the shared one is up to date) and the merged settings.
+jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixMergeSettings(
+    JNIEnv* env, jobject obj, jstring j_state, jstring j_now, jstring j_shared, jlong now_ms,
+    jlong first_ms) {
+    namespace Shared = FrontendCommon::SharedSettings;
+    const std::string shared_text = Common::Android::GetJString(env, j_shared);
+    const auto shared = Shared::Parse(shared_text);
+    const auto merged = Shared::Merge(
+        Shared::Update(Shared::Parse(Common::Android::GetJString(env, j_state)),
+                       Shared::Present(Shared::Parse(Common::Android::GetJString(env, j_now))),
+                       static_cast<u64>(now_ms), static_cast<u64>((std::max)(first_ms, jlong{1}))),
+        shared);
+    std::string values;
+    for (const auto& [key, value] : Shared::Present(merged)) {
+        values += key + "=" + value + "\n";
+    }
+    return ToJStrings(env, {Shared::Write(merged),
+                            merged == shared ? std::string{} : Shared::Write(merged, shared_text),
+                            values});
+}
+
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixVersionListUrl(JNIEnv* env, jobject obj) {
+    return Common::Android::ToJString(env,
+                                      std::string{FrontendCommon::GameVersions::ListUrl});
+}
+
+// Arnix: which of the games (decimal program ids, comma separated) have a newer version, from the
+// public list in the file. told: what the last call gave. Returns the new "told", then
+// "<program id>|<installed update>|<newest update>|<1 when the player was not told yet>" each;
+// nothing at all when the file is not the list.
+jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixNewerVersions(JNIEnv* env, jobject obj,
+                                                                              jstring j_file,
+                                                                              jstring j_games,
+                                                                              jstring j_told) {
+    namespace Versions = FrontendCommon::GameVersions;
+    const auto newest =
+        Versions::Parse(TextFrom(PathFromUtf8(Common::Android::GetJString(env, j_file))));
+    if (newest.empty()) {
+        return ToJStrings(env, {});
+    }
+    const auto& content = EmulationSession::GetInstance().System().GetContentProvider();
+    Versions::List installed;
+    std::istringstream games(Common::Android::GetJString(env, j_games));
+    for (std::string id; std::getline(games, id, ',');) {
+        const u64 program_id = std::strtoull(id.c_str(), nullptr, 10);
+        if (program_id == 0) {
+            continue;
+        }
+        if (const auto version = ContentManager::InstalledVersion(content, program_id)) {
+            installed.emplace(program_id, *version);
+        }
+    }
+    std::string told = Common::Android::GetJString(env, j_told);
+    const auto newer = Versions::Find(newest, installed);
+    const auto fresh = Versions::NotTold(newer, told);
+    LOG_INFO(Frontend, "{} of {} games have a newer version", newer.size(), installed.size());
+    std::vector<std::string> answer{told};
+    for (const auto& game : newer) {
+        answer.push_back(fmt::format("{}|{}|{}|{}", game.program_id,
+                                     Versions::UpdateNumber(game.installed),
+                                     Versions::UpdateNumber(game.newest),
+                                     std::ranges::find(fresh, game) != fresh.end() ? 1 : 0));
+    }
+    return ToJStrings(env, answer);
+}
+
+// Arnix: the saves that Save Sync replaced and the automatic backups, "<title id, 16 hex
+// digits>|<stamp>|<path>" each, the newest of a game first.
 jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixListSaveBackups(JNIEnv* env,
                                                                                 jobject obj) {
-    const auto entries = SaveBackups::List(SyncSession({}).state_dir / "backups", {});
-    jobjectArray result = env->NewObjectArray(static_cast<jsize>(entries.size()),
-                                              Common::Android::GetStringClass(), nullptr);
-    for (std::size_t i = 0; i < entries.size(); ++i) {
-        jstring line = Common::Android::ToJString(
-            env, fmt::format("{:016X}|{}|{}", entries[i].title_id, entries[i].stamp,
-                             Common::FS::PathToUTF8String(entries[i].path)));
-        env->SetObjectArrayElement(result, static_cast<jsize>(i), line);
-        env->DeleteLocalRef(line);
+    std::vector<std::string> lines;
+    for (const auto& entry : SaveBackups::List(SyncBackups(), AutoBackups())) {
+        lines.push_back(fmt::format("{:016X}|{}|{}", entry.title_id, entry.stamp,
+                                    Common::FS::PathToUTF8String(entry.path)));
     }
-    return result;
+    return ToJStrings(env, lines);
 }
 
 // Arnix: puts the backup at `path` (from arnixListSaveBackups) back, after backing up the save
@@ -2634,10 +2803,9 @@ jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixListSaveBackups(
 jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixRestoreSave(JNIEnv* env, jobject obj,
                                                                         jstring j_path) {
     const auto session = SyncSession({});
-    const auto backups = session.state_dir / "backups";
     const std::string path = Common::Android::GetJString(env, j_path);
     std::string error = "the backup is gone";
-    for (const auto& entry : SaveBackups::List(backups, {})) {
+    for (const auto& entry : SaveBackups::List(SyncBackups(), AutoBackups())) {
         if (Common::FS::PathToUTF8String(entry.path) != path) {
             continue;
         }
@@ -2645,8 +2813,10 @@ jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixRestoreSave(JNIEnv* e
         if (!SaveBackups::Restore(entry, session.save_root,
                                   SaveSync::SaveDir(session.save_root, entry.title_id,
                                                     session.profile, SaveSync::Kind::Account),
-                                  backups, session.stamp, error)) {
+                                  SyncBackups(), session.stamp, error, IsSyncProfile)) {
             LOG_ERROR(Frontend, "Restoring the save of {:016X} failed: {}", entry.title_id, error);
+        } else if (SaveSync::BoundProfile(session.state_dir) == session.profile.folder) {
+            SaveSync::MarkPending(session.state_dir, entry.title_id, session.profile);
         }
         break;
     }

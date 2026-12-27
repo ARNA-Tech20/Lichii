@@ -1942,9 +1942,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_sync_error_folder">the shared folder can\'t be opened</string>
     <string name="arnix_sync_error_slow">the shared folder takes too long to answer</string>
     <string name="arnix_restore_title">Restore a Save</string>
-    <string name="arnix_restore_description">Go back to a save that Save Sync replaced</string>
+    <string name="arnix_restore_description">Go back to a save that Save Sync or the automatic backup kept</string>
     <string name="arnix_restore_running">Stop the game first. It would write its own save over the one you restore.</string>
-    <string name="arnix_restore_none">There are no kept saves yet. Save Sync keeps every save it replaces, the newest 10 of each game.</string>
+    <string name="arnix_restore_none">There are no kept saves yet. Automatic Save Backup keeps one each time you stop a game whose save changed, and Save Sync keeps every save it replaces.</string>
     <string name="arnix_restore_before">%1$s, kept before a restore</string>
     <string name="arnix_restore_from">%1$s, from %2$s</string>
     <string name="arnix_restore_confirm">Go back to this save?\n%1$s\n\nThe save you have now is backed up first.</string>
@@ -1959,7 +1959,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_updates_check">Check now</string>
     <string name="arnix_updates_busy">A game is running or a check is already going. Try again in a moment.</string>
     <string name="arnix_updates_unreachable">The updates folder can\'t be opened. Choose it again, or check that the drive or app is available.</string>
-    <string name="arnix_updates_failed">Could not install (check your keys, or the file may be damaged): %1$s</string>
+    <string name="arnix_updates_failed">Could not install (check your keys and the free space; the file may also be damaged): %1$s. What was installed before is still there.</string>
     <string name="arnix_updates_base">Skipped base games (put these in a game folder): %1$s</string>
     <plurals name="arnix_updates_installed">
         <item quantity="one">%d update or DLC installed</item>
@@ -2015,5 +2015,48 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_tuner_description">Lowers a game\'s resolution next time when it keeps running slow, and raises it back to your setting when there is room. Turning this off forgets what it learnt.</string>
     <string name="arnix_tuner_turn_off">Turn off</string>
     <string name="arnix_tuner_turn_on">Turn on</string>
+    <string name="arnix_sync_now">Sync now</string>
+    <string name="arnix_sync_getting">Getting this game\'s newest save…</string>
+    <string name="arnix_sync_sending">Sending the save to the shared folder…</string>
+    <string name="arnix_sync_sent">The save is in the shared folder.</string>
+    <string name="arnix_sync_failed_later">The save did not reach the shared folder: %1$s. Arnix tries again by itself.</string>
+    <string name="arnix_sync_all_sent">Every save of the games you played is in the shared folder.</string>
+    <string name="arnix_sync_still_waiting">Some saves still wait: the shared folder can\'t be reached, or another device changed the same save. Arnix asks which to keep when you start the game.</string>
+    <string name="arnix_restore_looking">Looking for backups…</string>
+    <string name="arnix_backup_title">Automatic Save Backup</string>
+    <string name="arnix_backup_description">Copy a game\'s saves each time you stop it</string>
+    <string name="arnix_backup_help">Arnix keeps the newest 10 saves of each game. Those on this phone go away with the app: choose a folder, such as one on an SD card or one that a sync app shares, to keep them when you reinstall Arnix or change phones. Restore a Save puts them back.</string>
+    <string name="arnix_backup_is_off">Off.</string>
+    <string name="arnix_backup_here_only">On, on this phone only.</string>
+    <string name="arnix_backup_also_in">On, on this phone and in: %1$s</string>
+    <string name="arnix_backup_only_here">This phone only</string>
+    <string name="arnix_backup_copying">Backing up the saves of every game…</string>
+    <string name="arnix_backup_copied">The saves of your games are in the backup folder.</string>
+    <string name="arnix_backup_failed">This game\'s save was not backed up: %1$s</string>
+    <string name="arnix_backup_not_copied">The save backup did not reach the folder: %1$s. Arnix tries again later.</string>
+    <string name="arnix_updates_finishing">Finishing the update that is being installed…</string>
+    <string name="arnix_versions_title">Newer Game Versions</string>
+    <string name="arnix_versions_description">See which of your games have a newer version</string>
+    <string name="arnix_versions_checking">Checking game versions…</string>
+    <string name="arnix_versions_one">%1$s has a newer version: update %2$d.</string>
+    <string name="arnix_versions_no_list">The list of game versions could not be fetched. Is this phone online?</string>
+    <string name="arnix_versions_none">No game in your library has a newer version. The list Arnix compares with has no Switch 2 games.</string>
+    <string name="arnix_versions_no_update">No update installed, newest is update %1$d</string>
+    <string name="arnix_versions_update">Update %1$d installed, newest is update %2$d</string>
+    <string name="arnix_versions_help">Update these on your Switch, dump the updates, and put them in the updates folder: Arnix installs them. The list Arnix compares with has no Switch 2 games.</string>
+    <string name="arnix_versions_tell">Tell me</string>
+    <string name="arnix_versions_stop">Stop telling me</string>
+    <plurals name="arnix_sync_sent_late">
+        <item quantity="one">%d save that had not reached the shared folder is there now.</item>
+        <item quantity="other">%d saves that had not reached the shared folder are there now.</item>
+    </plurals>
+    <plurals name="arnix_updates_already">
+        <item quantity="one">%d file holds nothing newer than what is installed.</item>
+        <item quantity="other">%d files hold nothing newer than what is installed.</item>
+    </plurals>
+    <plurals name="arnix_versions_news">
+        <item quantity="one">%d of your games has a newer version. See Settings › Arnix › Newer Game Versions.</item>
+        <item quantity="other">%d of your games have a newer version. See Settings › Arnix › Newer Game Versions.</item>
+    </plurals>
     <string name="arnix_settings_group">Arnix</string>
 </resources>

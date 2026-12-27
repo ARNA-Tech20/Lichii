@@ -13,20 +13,36 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Arnix: installs the updates and DLC (.nsp, .nsz) put in a folder the player picked: phone
  * storage, an SD card or USB drive, or a cloud app that offers its folders in the picker. Each
- * file is installed once; files changed in the last minute are still being copied and wait.
+ * file is installed once, unless it failed; files changed in the last minute are still being
+ * copied and wait. A version that is not newer than the installed one is left out.
  */
 object ArnixUpdates {
     private const val PREFS = "arnix_updates"
     private const val KEY_TREE = "tree_uri"
     private const val KEY_DONE = "done"
+    private const val KEY_FAILED = "failed"
     private const val KEY_LAST_CHECK = "last_check"
+
+    /** A file that can't be installed is tried this often by itself, and again on Check now. */
+    private const val MOST_TRIES = 3
+    private const val GAME_WAITS_MS = 30_000L
     private val running = AtomicBoolean(false)
 
+    private val gate = Object()
+    private var gameActive = false
+    private var installing = false
+
+    @Volatile
+    private var dropFile = false
+
     data class Outcome(
-        val installed: Int,
-        val failed: List<String>,
-        val baseGames: List<String>,
-        val unreachable: Boolean
+        val installed: Int = 0,
+        val already: Int = 0,
+        val failed: List<String> = emptyList(),
+        /** One of them failed for the first time. */
+        val newFailure: Boolean = false,
+        val baseGames: List<String> = emptyList(),
+        val unreachable: Boolean = false
     )
 
     fun treeUri(context: Context): Uri? =
@@ -53,8 +69,35 @@ object ArnixUpdates {
         return System.currentTimeMillis() - last >= minIntervalMs
     }
 
-    /** Installs what is new. Runs on the calling (background) thread; null when it was off or busy. */
-    fun installNew(context: Context): Outcome? {
+    /**
+     * A game is about to use what is installed: no other file is started until [gameStopped], and
+     * the one that is being installed gets a moment to finish. A big one is dropped after that; the
+     * version that was there stays, and the file is installed after the game.
+     */
+    fun gameStarts(context: Context, waiting: () -> Unit) {
+        synchronized(gate) {
+            gameActive = true
+            if (!installing) return
+        }
+        waiting()
+        // The next look at the folder should not wait for the usual pause.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_LAST_CHECK).apply()
+        val patience = System.currentTimeMillis() + GAME_WAITS_MS
+        synchronized(gate) {
+            while (installing) {
+                if (System.currentTimeMillis() >= patience) dropFile = true
+                gate.wait(200)
+            }
+        }
+    }
+
+    fun gameStopped() = synchronized(gate) { gameActive = false }
+
+    /**
+     * Installs what is new, or with [everything] looks at every file again. Runs on the calling
+     * (background) thread; null when it was off or busy.
+     */
+    fun installNew(context: Context, everything: Boolean): Outcome? {
         val tree = treeUri(context) ?: return null
         if (NativeLibrary.isRunning() || !running.compareAndSet(false, true)) {
             return null
@@ -64,33 +107,73 @@ object ArnixUpdates {
             prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
             val root = DocumentFile.fromTreeUri(context, tree)
             if (root == null || !root.canRead()) {
-                return Outcome(0, emptyList(), emptyList(), unreachable = true)
+                return Outcome(unreachable = true)
             }
             val done = prefs.getStringSet(KEY_DONE, emptySet())!!.toMutableSet()
+            // "<tries>|<stamp>"
+            val tries = prefs.getStringSet(KEY_FAILED, emptySet())!!.associate {
+                it.substringAfter('|') to (it.substringBefore('|').toIntOrNull() ?: 0)
+            }.toMutableMap()
+            val now = System.currentTimeMillis()
             val pending = mutableListOf<DocumentFile>()
             collect(root, 0, pending)
+            // The newest dump is mostly the newest version. Older ones are then left out at once.
+            val files = pending.map { Triple(it, it.lastModified(), it.length()) }
+                .sortedByDescending { it.second }
 
-            val now = System.currentTimeMillis()
             var installed = 0
+            var already = 0
+            var newFailure = false
             val failed = mutableListOf<String>()
             val baseGames = mutableListOf<String>()
-            for (file in pending) {
-                val stamp = "${file.uri}|${file.length()}|${file.lastModified()}"
-                if (stamp in done || now - file.lastModified() < 60_000L) {
-                    continue
+            for ((file, modified, size) in files) {
+                val stamp = "${file.uri}|$size|$modified"
+                if (now - modified < 60_000L) continue
+                if (!everything && (stamp in done || (tries[stamp] ?: 0) >= MOST_TRIES)) continue
+                synchronized(gate) {
+                    installing = !gameActive
+                    dropFile = false
                 }
+                if (!installing) break // The rest installs after the game.
                 val name = file.name ?: file.uri.toString()
-                when (InstallResult.from(NativeLibrary.installFileToNand(file.uri.toString()) { _, _ -> false })) {
-                    InstallResult.Success, InstallResult.Overwrite -> installed++
-                    InstallResult.BaseInstallAttempted -> baseGames += name
-                    InstallResult.PartialFailure, InstallResult.Failure -> failed += name
+                val result = try {
+                    InstallResult.from(
+                        NativeLibrary.arnixInstallNewer(file.uri.toString()) { _, _ -> dropFile }
+                    )
+                } finally {
+                    synchronized(gate) {
+                        installing = false
+                        gate.notifyAll()
+                    }
                 }
+                when (result) {
+                    InstallResult.Success, InstallResult.Overwrite -> installed++
+                    InstallResult.NewerInstalled -> already++
+                    InstallResult.BaseInstallAttempted -> baseGames += name
+                    InstallResult.PartialFailure, InstallResult.Failure -> {
+                        if (dropFile) break
+                        val before = tries[stamp] ?: 0
+                        tries[stamp] = before + 1
+                        newFailure = newFailure || before == 0
+                        failed += name
+                        done -= stamp
+                        continue
+                    }
+                }
+                tries -= stamp
                 done += stamp
             }
-            // Keep the list from growing without end as files come and go.
+            // Keep the lists from growing without end as files come and go.
             val trimmed = if (done.size > 500) done.toList().takeLast(500).toSet() else done
-            prefs.edit().putStringSet(KEY_DONE, trimmed).apply()
-            return Outcome(installed, failed, baseGames, unreachable = false)
+            val there = files.map { (file, modified, size) -> "${file.uri}|$size|$modified" }.toSet()
+            prefs.edit()
+                .putStringSet(KEY_DONE, trimmed)
+                .putStringSet(
+                    KEY_FAILED,
+                    tries.filterKeys { it in there }.map { (stamp, count) -> "$count|$stamp" }.toSet()
+                )
+                .apply()
+            return Outcome(installed, already, failed, newFailure, baseGames)
         } finally {
             running.set(false)
         }

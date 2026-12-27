@@ -20,9 +20,9 @@
     <string name="arnix_sync_error_folder">folder kongsi tidak dapat dibuka</string>
     <string name="arnix_sync_error_slow">folder kongsi terlalu lama untuk menjawab</string>
     <string name="arnix_restore_title">Pulihkan Save</string>
-    <string name="arnix_restore_description">Kembali kepada save yang diganti oleh Save Sync</string>
+    <string name="arnix_restore_description">Kembali kepada save yang disimpan oleh Save Sync atau salinan automatik</string>
     <string name="arnix_restore_running">Hentikan game dahulu. Jika tidak, game akan menulis save sendiri di atas save yang dipulihkan.</string>
-    <string name="arnix_restore_none">Belum ada save yang disimpan. Save Sync menyimpan setiap save yang digantinya, 10 terbaharu bagi setiap game.</string>
+    <string name="arnix_restore_none">Belum ada save yang disimpan. Salinan Save Automatik menyimpan satu setiap kali anda menghentikan game yang savenya berubah, dan Save Sync menyimpan setiap save yang digantinya.</string>
     <string name="arnix_restore_before">%1$s, disimpan sebelum pemulihan</string>
     <string name="arnix_restore_from">%1$s, daripada %2$s</string>
     <string name="arnix_restore_confirm">Kembali kepada save ini?\n%1$s\n\nSave yang ada sekarang disalin dahulu.</string>
@@ -36,7 +36,7 @@
     <string name="arnix_updates_check">Semak sekarang</string>
     <string name="arnix_updates_busy">Game sedang berjalan atau semakan sedang dibuat. Cuba lagi sebentar nanti.</string>
     <string name="arnix_updates_unreachable">Folder update tidak dapat dibuka. Pilih semula, atau semak sama ada pemacu atau aplikasinya tersedia.</string>
-    <string name="arnix_updates_failed">Tidak dapat dipasang (semak keys anda, atau fail mungkin rosak): %1$s</string>
+    <string name="arnix_updates_failed">Tidak dapat dipasang (semak kunci dan ruang kosong; fail itu juga mungkin rosak): %1$s. Apa yang dipasang sebelum ini masih ada.</string>
     <string name="arnix_updates_base">Game asas dilangkau (letak dalam folder game): %1$s</string>
     <string name="arnix_covers_title">Cover Game</string>
     <string name="arnix_covers_description">Cover daripada SteamGridDB untuk game tanpa gambar</string>
@@ -87,6 +87,46 @@
     <string name="arnix_tuner_description">Menurunkan resolusi game pada kali seterusnya jika ia kerap perlahan, dan menaikkannya semula kepada tetapan anda apabila ada lebihan kuasa. Mematikannya akan melupakan apa yang sudah dipelajari.</string>
     <string name="arnix_tuner_turn_off">Matikan</string>
     <string name="arnix_tuner_turn_on">Hidupkan</string>
+    <string name="arnix_sync_now">Sync sekarang</string>
+    <string name="arnix_sync_getting">Mengambil save terbaru game ini…</string>
+    <string name="arnix_sync_sending">Menghantar save ke folder kongsi…</string>
+    <string name="arnix_sync_sent">Save sudah ada dalam folder kongsi.</string>
+    <string name="arnix_sync_failed_later">Save tidak sampai ke folder kongsi: %1$s. Arnix akan cuba lagi sendiri.</string>
+    <string name="arnix_sync_all_sent">Semua save game yang anda main sudah ada dalam folder kongsi.</string>
+    <string name="arnix_sync_still_waiting">Ada save yang masih menunggu: folder kongsi tidak dapat dicapai, atau peranti lain mengubah save yang sama. Arnix akan bertanya save mana yang mahu disimpan apabila anda memulakan game itu.</string>
+    <string name="arnix_restore_looking">Mencari salinan save…</string>
+    <string name="arnix_backup_title">Salinan Save Automatik</string>
+    <string name="arnix_backup_description">Salin save game setiap kali anda menghentikannya</string>
+    <string name="arnix_backup_help">Arnix menyimpan 10 save terbaru bagi setiap game. Salinan pada telefon ini hilang bersama aplikasi: pilih satu folder, contohnya pada kad SD atau yang dikongsi oleh aplikasi sync, supaya ia kekal apabila anda memasang semula Arnix atau menukar telefon. Pulihkan Save akan mengembalikannya.</string>
+    <string name="arnix_backup_is_off">Mati.</string>
+    <string name="arnix_backup_here_only">Hidup, pada telefon ini sahaja.</string>
+    <string name="arnix_backup_also_in">Hidup, pada telefon ini dan dalam: %1$s</string>
+    <string name="arnix_backup_only_here">Telefon ini sahaja</string>
+    <string name="arnix_backup_copying">Menyalin save semua game…</string>
+    <string name="arnix_backup_copied">Save game anda sudah ada dalam folder salinan.</string>
+    <string name="arnix_backup_failed">Save game ini tidak disalin: %1$s</string>
+    <string name="arnix_backup_not_copied">Salinan save tidak sampai ke folder: %1$s. Arnix akan cuba lagi nanti.</string>
+    <string name="arnix_updates_finishing">Menyiapkan update yang sedang dipasang…</string>
+    <string name="arnix_versions_title">Versi Baharu Game</string>
+    <string name="arnix_versions_description">Lihat game anda yang ada versi lebih baharu</string>
+    <string name="arnix_versions_checking">Menyemak versi game…</string>
+    <string name="arnix_versions_one">%1$s ada versi baharu: update %2$d.</string>
+    <string name="arnix_versions_no_list">Senarai versi game tidak dapat diambil. Adakah telefon ini ada internet?</string>
+    <string name="arnix_versions_none">Tiada game dalam koleksi anda yang ada versi lebih baharu. Senarai yang Arnix bandingkan tidak mengandungi game Switch 2.</string>
+    <string name="arnix_versions_no_update">Tiada update dipasang, yang terbaru ialah update %1$d</string>
+    <string name="arnix_versions_update">Update %1$d dipasang, yang terbaru ialah update %2$d</string>
+    <string name="arnix_versions_help">Kemas kini game ini pada Switch anda, dump update itu, kemudian letak dalam folder update: Arnix akan memasangnya. Senarai yang Arnix bandingkan tidak mengandungi game Switch 2.</string>
+    <string name="arnix_versions_tell">Beritahu saya</string>
+    <string name="arnix_versions_stop">Jangan beritahu</string>
+    <plurals name="arnix_sync_sent_late">
+        <item quantity="other">%d save yang belum sampai ke folder kongsi kini sudah ada di sana.</item>
+    </plurals>
+    <plurals name="arnix_updates_already">
+        <item quantity="other">%d fail tidak lebih baharu daripada yang sudah dipasang.</item>
+    </plurals>
+    <plurals name="arnix_versions_news">
+        <item quantity="other">%d game anda ada versi baharu. Lihat Settings › Arnix › Versi Baharu Game.</item>
+    </plurals>
     <string name="arnix_settings_group">Arnix</string>
     <plurals name="arnix_updates_installed">
         <item quantity="other">%d update atau DLC dipasang</item>

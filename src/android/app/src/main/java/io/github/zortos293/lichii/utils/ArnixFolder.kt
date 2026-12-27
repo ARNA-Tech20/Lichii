@@ -87,6 +87,13 @@ class ArnixFolder private constructor(
         }
     }
 
+    /** Not every app that shows its folders here can do this. */
+    fun rename(from: String, to: String) {
+        val entry = find(from) ?: throw IOException("$from is gone")
+        DocumentsContract.renameDocument(resolver, uri(entry.id), to)
+        if (find(to) == null) throw IOException("$from could not be renamed")
+    }
+
     fun open(entry: Entry): InputStream =
         resolver.openInputStream(uri(entry.id)) ?: throw IOException("${entry.name} could not be read")
 

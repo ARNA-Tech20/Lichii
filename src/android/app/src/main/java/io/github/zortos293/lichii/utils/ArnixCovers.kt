@@ -31,7 +31,7 @@ object ArnixCovers {
         if (key.trim() == apiKey()) return
         prefs().edit().putString(KEY_API, key.trim()).apply()
         attempted.clear()
-        if (share) ArnixSharedSettings.markChanged()
+        if (share) ArnixSharedSettings.sync()
     }
 
     fun declined(): Boolean = prefs().getBoolean(KEY_DECLINED, false)

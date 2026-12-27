@@ -24,12 +24,12 @@ import java.util.Locale
  * the app's preferences (and in the shared settings when Save Sync is on).
  */
 object ArnixLook {
-    enum class Look(val preset: String?, val label: Int) {
-        Fast(null, R.string.arnix_look_fast),
-        Balanced("Arnix Clear", R.string.arnix_look_balanced),
-        Beautiful("Arnix Vivid", R.string.arnix_look_beautiful),
-        Cartoon("Arnix Cartoon", R.string.arnix_look_cartoon),
-        Custom(null, R.string.arnix_look_custom)
+    enum class Look(val preset: String?, val label: Int, val shared: String) {
+        Fast(null, R.string.arnix_look_fast, "fast"),
+        Balanced("Arnix Clear", R.string.arnix_look_balanced, "balanced"),
+        Beautiful("Arnix Vivid", R.string.arnix_look_beautiful, "beautiful"),
+        Cartoon("Arnix Cartoon", R.string.arnix_look_cartoon, "cartoon"),
+        Custom(null, R.string.arnix_look_custom, "custom")
     }
 
     data class Colour(
@@ -100,7 +100,7 @@ object ArnixLook {
             editor.putString(key(programIdHex), colour.serialize())
         }
         editor.apply()
-        ArnixSharedSettings.markChanged()
+        ArnixSharedSettings.sync()
     }
 
     fun applyColour(colour: Colour) = NativePostProcessing.setArnixColour(
@@ -116,6 +116,47 @@ object ArnixLook {
         prefs().all.keys.filter { it.startsWith("colour") }.forEach { editor.remove(it) }
         values.forEach { (k, v) -> editor.putString(k, v) }
         editor.apply()
+    }
+
+    /** The look picked for a game, "look_<16 hex digits>", with the names the PC knows them by. */
+    private fun lookKey(programIdHex: String?): String? =
+        key(programIdHex).takeIf { it != "colour" }?.replace("colour_", "look_")
+
+    /** Every look picked for a game, for the shared settings file. */
+    fun allLooks(): Map<String, String> =
+        prefs().all.filterKeys { it.startsWith("look_") }.mapValues { it.value.toString() }
+
+    /** Looks that the PC or another phone picked. Each game takes its own when it starts. */
+    fun replaceLooks(values: Map<String, String>) {
+        val editor = prefs().edit()
+        prefs().all.keys.filter { it.startsWith("look_") }.forEach { editor.remove(it) }
+        values.forEach { (k, v) -> editor.putString(k, v) }
+        editor.apply()
+    }
+
+    private fun saveLook(programIdHex: String?, look: Look) {
+        val key = lookKey(programIdHex) ?: return
+        if (look == Look.Custom) return
+        prefs().edit().putString(key, look.shared).putString("used_$key", look.shared).apply()
+    }
+
+    /**
+     * Before a game boots, with its settings loaded: gives it the look that was picked for it on
+     * another device. Effects the player chose on this phone since are left alone.
+     */
+    fun takeShared(programIdHex: String?, edit: (() -> Unit) -> Unit, useGlobal: () -> Unit) {
+        val key = lookKey(programIdHex) ?: return
+        val picked = prefs().getString(key, null)
+        val used = prefs().getString("used_$key", null)
+        if (picked == used) return
+        if (picked == null) {
+            if (current().shared == used) useGlobal()
+            prefs().edit().remove("used_$key").apply()
+            return
+        }
+        val look = Look.values().firstOrNull { it != Look.Custom && it.shared == picked } ?: return
+        edit { apply(look) }
+        prefs().edit().putString("used_$key", picked).apply()
     }
 
     /** Look & Colour, used from the in-game quick settings. */
@@ -212,6 +253,7 @@ object ArnixLook {
             // A phone held sideways is too low for all of it.
             .setView(ScrollView(context).apply { addView(root) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (lookChanged) saveLook(programIdHex, current())
                 saveColour(programIdHex, readColour())
                 saved = true
             }

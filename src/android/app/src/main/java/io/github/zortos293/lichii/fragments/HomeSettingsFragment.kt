@@ -3,6 +3,10 @@
 
 package io.github.zortos293.lichii.fragments
 
+import android.content.Context
+import io.github.zortos293.lichii.utils.ArnixSession
+import io.github.zortos293.lichii.utils.ArnixSaveBackup
+import io.github.zortos293.lichii.utils.ArnixGameVersions
 import io.github.zortos293.lichii.utils.ArnixSharedSettings
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -202,7 +206,28 @@ class HomeSettingsFragment : Fragment() {
             Toast.makeText(context, R.string.arnix_restore_running, Toast.LENGTH_LONG).show()
             return
         }
-        val byGame = ArnixSaveSync.backups().groupBy { it.titleIdHex }
+        val here = ArnixSaveSync.backups()
+        if (ArnixSaveBackup.treeUri(context) == null) {
+            showRestoreFrom(here)
+            return
+        }
+        Toast.makeText(context, R.string.arnix_restore_looking, Toast.LENGTH_SHORT).show()
+        CoroutineScope(Dispatchers.IO).launch {
+            val elsewhere = try {
+                ArnixSaveBackup.onlyInFolder(context.applicationContext)
+            } catch (e: Exception) {
+                Log.warning("[ArnixSaveBackup] ${e.message}")
+                emptyList()
+            }
+            withContext(Dispatchers.Main) {
+                if (isAdded) showRestoreFrom((here + elsewhere).sortedByDescending { it.stamp })
+            }
+        }
+    }
+
+    private fun showRestoreFrom(backups: List<ArnixSaveSync.Backup>) {
+        val context = requireContext()
+        val byGame = backups.groupBy { it.titleIdHex }
         if (byGame.isEmpty()) {
             MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.arnix_restore_title)
@@ -233,19 +258,118 @@ class HomeSettingsFragment : Fragment() {
                     .setTitle(title)
                     .setMessage(getString(R.string.arnix_restore_confirm, backup.describe(context)))
                     .setPositiveButton(R.string.arnix_restore_button) { _, _ ->
-                        val error = NativeLibrary.arnixRestoreSave(backup.path)
-                        val text = if (error.isEmpty()) {
-                            getString(R.string.arnix_restore_done, title)
-                        } else {
-                            getString(R.string.arnix_restore_failed, error)
-                        }
-                        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                        restore(context.applicationContext, title, backup)
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun restore(context: Context, title: String, backup: ArnixSaveSync.Backup) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val error = try {
+                val path = backup.path.ifEmpty { ArnixSaveBackup.fetch(context, backup) }
+                if (ArnixSession.gameActive) {
+                    context.getString(R.string.arnix_restore_running)
+                } else {
+                    NativeLibrary.arnixRestoreSave(path)
+                }
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            ArnixSaveSync.toast(
+                context,
+                if (error.isEmpty()) {
+                    context.getString(R.string.arnix_restore_done, title)
+                } else {
+                    context.getString(
+                        R.string.arnix_restore_failed,
+                        ArnixSaveSync.explain(context, error)
+                    )
+                }
+            )
+            // The save that is back is the newest one for the other devices, too.
+            if (error.isEmpty()) ArnixSaveSync.sendWaiting(context, report = false)
+        }
+    }
+
+    private val pickBackupFolder =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                val context = requireContext().applicationContext
+                val games = gamesViewModel.games.value
+                ArnixSaveBackup.setTreeUri(context, uri)
+                ArnixSaveBackup.setEnabled(context, true)
+                Toast.makeText(context, R.string.arnix_backup_copying, Toast.LENGTH_LONG).show()
+                CoroutineScope(Dispatchers.IO).launch {
+                    if (ArnixSaveBackup.backUpAll(context, games)) {
+                        ArnixSaveSync.toast(context, context.getString(R.string.arnix_backup_copied))
+                    }
+                }
+            }
+        }
+
+    private fun showSaveBackup() {
+        val context = requireContext()
+        val enabled = ArnixSaveBackup.isEnabled(context)
+        val folder = ArnixSaveBackup.treeUri(context)
+        val state = when {
+            !enabled -> getString(R.string.arnix_backup_is_off)
+            folder == null -> getString(R.string.arnix_backup_here_only)
+            else -> getString(R.string.arnix_backup_also_in, folder.lastPathSegment)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.arnix_backup_title)
+            .setMessage(state + "\n\n" + getString(R.string.arnix_backup_help))
+            .setPositiveButton(R.string.arnix_sync_choose) { _, _ -> pickBackupFolder.launch(null) }
+            .setNegativeButton(
+                if (enabled) R.string.arnix_sync_turn_off else R.string.arnix_tuner_turn_on
+            ) { _, _ -> ArnixSaveBackup.setEnabled(context, !enabled) }
+            .apply {
+                if (folder != null) {
+                    setNeutralButton(R.string.arnix_backup_only_here) { _, _ ->
+                        ArnixSaveBackup.setTreeUri(context, null)
+                    }
+                } else {
+                    setNeutralButton(android.R.string.cancel, null)
+                }
+            }
+            .show()
+    }
+
+    private fun showGameVersions() {
+        val context = requireContext().applicationContext
+        val games = gamesViewModel.games.value
+        Toast.makeText(context, R.string.arnix_versions_checking, Toast.LENGTH_SHORT).show()
+        CoroutineScope(Dispatchers.IO).launch {
+            val newer = ArnixGameVersions.find(context, games, refresh = true)
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                val enabled = ArnixGameVersions.isEnabled(context)
+                val text = when {
+                    newer == null -> getString(R.string.arnix_versions_no_list)
+                    newer.isEmpty() -> getString(R.string.arnix_versions_none)
+                    else -> newer.joinToString("\n\n") {
+                        it.game.title + "\n" + if (it.installed == 0) {
+                            getString(R.string.arnix_versions_no_update, it.newest)
+                        } else {
+                            getString(R.string.arnix_versions_update, it.installed, it.newest)
+                        }
+                    } + "\n\n" + getString(R.string.arnix_versions_help)
+                }
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.arnix_versions_title)
+                    .setMessage(text)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.arnix_updates_title) { _, _ -> showUpdatesFolder() }
+                    .setNegativeButton(
+                        if (enabled) R.string.arnix_versions_stop else R.string.arnix_versions_tell
+                    ) { _, _ -> ArnixGameVersions.setEnabled(context, !enabled) }
+                    .show()
+            }
+        }
     }
 
     private val pickSyncFolder =
@@ -255,7 +379,7 @@ class HomeSettingsFragment : Fragment() {
                 NativeLibrary.arnixSyncUseProfile()
                 Toast.makeText(requireContext(), R.string.arnix_sync_on, Toast.LENGTH_LONG).show()
                 val context = requireContext().applicationContext
-                CoroutineScope(Dispatchers.IO).launch { ArnixSharedSettings.pull(context) }
+                ArnixSharedSettings.sync()
             }
         }
 
@@ -354,6 +478,14 @@ class HomeSettingsFragment : Fragment() {
             )
             add(
                 HomeSetting(
+                    R.string.arnix_versions_title,
+                    R.string.arnix_versions_description,
+                    R.drawable.ic_new_label,
+                    { showGameVersions() }
+                )
+            )
+            add(
+                HomeSetting(
                     R.string.arnix_mods_title,
                     R.string.arnix_mods_description,
                     R.drawable.ic_folder_open,
@@ -411,9 +543,29 @@ class HomeSettingsFragment : Fragment() {
                                     }
                                 }
                             }
-                            .setNeutralButton(android.R.string.cancel, null)
+                            .apply {
+                                if (current != null) {
+                                    val context = requireContext().applicationContext
+                                    setNeutralButton(R.string.arnix_sync_now) { _, _ ->
+                                        ArnixSharedSettings.sync()
+                                        CoroutineScope(Dispatchers.IO).launch {
+                                            ArnixSaveSync.sendWaiting(context, report = true)
+                                        }
+                                    }
+                                } else {
+                                    setNeutralButton(android.R.string.cancel, null)
+                                }
+                            }
                             .show()
                     }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_backup_title,
+                    R.string.arnix_backup_description,
+                    R.drawable.ic_save,
+                    { showSaveBackup() }
                 )
             )
             add(

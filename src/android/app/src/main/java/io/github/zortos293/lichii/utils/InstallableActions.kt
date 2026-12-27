@@ -230,6 +230,7 @@ object InstallableActions {
                     InstallResult.Overwrite -> installOverwrite += 1
                     InstallResult.BaseInstallAttempted -> errorBaseGame += 1
                     InstallResult.Failure, InstallResult.PartialFailure -> error += 1
+                    InstallResult.NewerInstalled -> {} // Only for the updates folder
                 }
             }
 

@@ -7,7 +7,10 @@ enum class InstallResult(val int: Int) {
     Overwrite(1),
     Failure(2),
     BaseInstallAttempted(3),
-    PartialFailure(4);
+    PartialFailure(4),
+
+    // Nothing in the file is newer than what is installed
+    NewerInstalled(5);
 
     companion object {
         fun from(int: Int): InstallResult = entries.firstOrNull { it.int == int } ?: Success

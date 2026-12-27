@@ -367,6 +367,17 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             Log.warning("[EmulationFragment] Failed to load Freedreno config: ${e.message}")
         }
 
+        // Arnix: the look that was picked for this game on the PC or another phone.
+        try {
+            ArnixLook.takeShared(
+                game!!.programIdHex,
+                { action -> editPostProcessing(action) },
+                { useGlobalPostProcessing() }
+            )
+        } catch (e: Exception) {
+            Log.warning("[EmulationFragment] Shared look: ${e.message}")
+        }
+
         // Arnix: save sync, colour and the tuner around the game's native run.
         val arnixContext = requireContext().applicationContext
         val arnixGame = game!!
@@ -908,6 +919,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             }
         }
 
+        // Arnix: getting the save or finishing an update can take a moment.
+        ArnixSession.status.collect(viewLifecycleOwner) {
+            if (!emulationViewModel.isEmulationStopping.value) {
+                binding.loadingText.setText(if (it != 0) it else R.string.loading)
+            }
+        }
+
         emulationViewModel.emulationStarted.collect(viewLifecycleOwner) {
             emulationActivity?.buildPictureInPictureParams()
             if (it) {
@@ -1191,6 +1209,14 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun editPostProcessing(action: () -> Unit) = withPerGameConfig(true) {
         action()
         NativePostProcessing.persist()
+    }
+
+    /** Arnix: the game uses the effects for all games again. */
+    private fun useGlobalPostProcessing() = withPerGameConfig(false) {
+        NativePostProcessing.arnixUseGlobalEffects()
+        if (NativeConfig.isPerGameConfigLoaded()) {
+            NativeConfig.savePerGameConfig()
+        }
     }
 
     /** Arnix: puts back what NativePostProcessing.arnixEffects gave, as the game's own or not. */

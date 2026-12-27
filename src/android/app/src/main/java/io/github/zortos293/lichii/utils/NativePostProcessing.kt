@@ -88,6 +88,9 @@ object NativePostProcessing {
     /** Arnix: puts them back, whether they were the game's own or the ones for all games. */
     external fun arnixRestoreEffects(effects: String)
 
+    /** Arnix: drops the game's own effects for the ones for all games. */
+    external fun arnixUseGlobalEffects()
+
     data class Uniform(
         val name: String,
         val label: String,

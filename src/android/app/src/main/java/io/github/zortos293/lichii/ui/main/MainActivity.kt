@@ -3,6 +3,9 @@
 
 package io.github.zortos293.lichii.ui.main
 
+import io.github.zortos293.lichii.utils.ArnixSaveSync
+import io.github.zortos293.lichii.utils.ArnixSaveBackup
+import io.github.zortos293.lichii.utils.ArnixGameVersions
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import io.github.zortos293.lichii.utils.ArnixDriverHint
@@ -185,6 +188,11 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         }
         homeViewModel.checkKeys.collect(this, resetState = { homeViewModel.setCheckKeys(false) }) {
             if (it) checkKeys()
+        }
+
+        // Arnix: the installed versions are known once the library was read.
+        gamesViewModel.isReloading.collect(this) {
+            if (!it && gamesViewModel.games.value.isNotEmpty()) tellGameVersions()
         }
 
         // Dismiss previous notifications (should not happen unless a crash occurred)
@@ -398,7 +406,12 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         applyFullscreenPreference()
         // Arnix: newer Arnix APK, and settings the PC changed.
         ArnixAppUpdate.check(this, report = false)
-        CoroutineScope(Dispatchers.IO).launch { ArnixSharedSettings.pull(applicationContext) }
+        ArnixSharedSettings.sync()
+        // Arnix: saves and backups that did not arrive after an earlier game.
+        CoroutineScope(Dispatchers.IO).launch {
+            ArnixSaveSync.sendWaiting(applicationContext, report = false)
+            ArnixSaveBackup.copyOut(applicationContext)
+        }
         // Arnix: install updates and DLC from the chosen folder, at most every 5 minutes.
         if (ArnixUpdates.treeUri(this) != null && ArnixUpdates.due(this, 5 * 60 * 1000L)) {
             checkArnixUpdates(report = false)
@@ -408,7 +421,7 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
     /** Arnix: installs new updates and DLC from the updates folder; report shows every outcome. */
     fun checkArnixUpdates(report: Boolean) {
         CoroutineScope(Dispatchers.IO).launch {
-            val outcome = ArnixUpdates.installNew(applicationContext)
+            val outcome = ArnixUpdates.installNew(applicationContext, everything = report)
             withContext(Dispatchers.Main) {
                 if (outcome == null) {
                     if (report) {
@@ -434,14 +447,21 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
                         outcome.installed
                     )
                 }
-                if (outcome.failed.isNotEmpty()) {
+                if (report && outcome.already > 0) {
+                    lines += resources.getQuantityString(
+                        R.plurals.arnix_updates_already,
+                        outcome.already,
+                        outcome.already
+                    )
+                }
+                if (outcome.failed.isNotEmpty() && (report || outcome.newFailure)) {
                     lines += getString(R.string.arnix_updates_failed, outcome.failed.joinToString(", "))
                 }
                 if (outcome.baseGames.isNotEmpty()) {
                     lines += getString(R.string.arnix_updates_base, outcome.baseGames.joinToString(", "))
                 }
                 if (lines.isEmpty()) return@withContext
-                if (report || outcome.failed.isNotEmpty() || outcome.baseGames.isNotEmpty()) {
+                if (report || outcome.newFailure || outcome.baseGames.isNotEmpty()) {
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(R.string.arnix_updates_title)
                         .setMessage(lines.joinToString("\n\n"))
@@ -451,6 +471,23 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
                     Toast.makeText(this@MainActivity, lines.first(), Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /** Arnix: says once for each new version that a game in the library has one. */
+    private fun tellGameVersions() {
+        if (!ArnixGameVersions.isEnabled(this)) return
+        val games = gamesViewModel.games.value
+        CoroutineScope(Dispatchers.IO).launch {
+            val news = ArnixGameVersions.find(applicationContext, games, refresh = false)
+                ?.filter { it.isNews }
+            if (news.isNullOrEmpty()) return@launch
+            val text = if (news.size == 1) {
+                getString(R.string.arnix_versions_one, news[0].game.title, news[0].newest)
+            } else {
+                resources.getQuantityString(R.plurals.arnix_versions_news, news.size, news.size)
+            }
+            ArnixSaveSync.toast(applicationContext, text)
         }
     }
 
