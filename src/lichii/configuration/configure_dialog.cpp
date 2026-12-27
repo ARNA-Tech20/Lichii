@@ -48,6 +48,7 @@
 #include "common/settings_enums.h"
 #include "core/core.h"
 #include "frontend_common/bug_report_upload.h"
+#include "lichii/arnix_page.h"
 #include "lichii/bug_report_privacy_dialog.h"
 #include "lichii/configuration/configuration_shared.h"
 #include "lichii/configuration/configure_applets.h"
@@ -591,6 +592,13 @@ void ConfigureDialog::SetGameScope(const QString& title, std::function<void()> o
     }
     connect(scope, &QAbstractButton::clicked, menu,
             [scope, menu] { menu->popup(scope->mapToGlobal(QPoint(0, scope->height()))); });
+}
+
+void ConfigureDialog::AddArnixPage(const QMenu& menu) {
+    ArnixPage::AddTo(*settings_page, menu, [this](QAction* action) {
+        arnix_action = action;
+        accept();
+    });
 }
 
 void ConfigureDialog::ShowProfiles() {

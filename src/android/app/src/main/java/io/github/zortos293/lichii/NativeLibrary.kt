@@ -190,23 +190,37 @@ object NativeLibrary {
     external fun stopEmulation()
 
     /**
-     * Arnix: syncs one game's save with the local mirror of the shared Google Drive folder.
-     * Returns "<code>|<device>|<updated ms>|<message>": code 0 nothing to do, 1 uploaded,
-     * 2 downloaded, 3 conflict (ask the user, then call again with choice 1 or 2), -1 error.
-     */
-    /**
      * Arnix: installs an extracted mod or cheat pack for the games in programIds (decimal, comma
      * separated; empty = every game in the pack). Returns "<installed>|<games>|<switched on>" and
      * then one line per part that was not installed.
      */
     external fun arnixImportMods(root: String, name: String, programIds: String): String
 
+    /**
+     * Arnix: syncs one game's saves with the local mirror of the shared folder. Returns
+     * "<code>|<device>|<updated ms>|<uploaded folders>|<message>": code 0 nothing to do,
+     * 1 uploaded, 2 downloaded, 3 conflict (ask the user, then call again with choice 1 or 2),
+     * 4 another profile's saves are the ones that sync, -1 error. Folders that were uploaded are
+     * only in the mirror: copy them out, then call arnixSyncCommit.
+     */
     external fun arnixSyncSave(
         syncRoot: String,
         programId: String,
         starting: Boolean,
         choice: Int
     ): String
+
+    /** Arnix: the shared folder now really holds what arnixSyncSave uploaded. */
+    external fun arnixSyncCommit()
+
+    /** Arnix: Save Sync looks after the profile in use from now on. */
+    external fun arnixSyncUseProfile()
+
+    /** Arnix: the saves that can be put back, "<title id, hex>|<stamp>|<path>" each. */
+    external fun arnixListSaveBackups(): Array<String>
+
+    /** Arnix: puts one of them back; returns why it could not, or "". */
+    external fun arnixRestoreSave(path: String): String
 
     /**
      * Returns true if emulation is running (or is paused).
@@ -226,7 +240,7 @@ object NativeLibrary {
     /** Arnix tuner: this session's learnt state for the game ("" for none). */
     external fun arnixTunerStart(state: String)
 
-    /** Arnix tuner: "<new state>|<what changed>", or "" when nothing changed. */
+    /** Arnix tuner: "<new state>|<change>|<resolution>|<before>", or "" when nothing changed. */
     external fun arnixTunerFinish(): String
 
     /**

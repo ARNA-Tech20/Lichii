@@ -1318,6 +1318,7 @@
     <string name="app_language_hebrew" translatable="false">עברית</string>
     <string name="app_language_serbian" translatable="false">Српски</string>
     <string name="app_language_thai" translatable="false">แบบไทย</string>
+    <string name="app_language_malay" translatable="false">Bahasa Melayu</string>
 
     <!-- Static Themes -->
     <string name="static_theme_color">Theme Color</string>
@@ -1922,9 +1923,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="percent">%1$d%%</string>
 
     <!-- Arnix save sync -->
-    <string name="arnix_sync_title">Save Sync (Google Drive)</string>
+    <string name="arnix_sync_title">Save Sync</string>
     <string name="arnix_sync_description">Keep game saves the same on this phone and your PC</string>
-    <string name="arnix_sync_help">Pick a folder in Google Drive (for example My Drive). Arnix keeps an \"Arnix Sync\" folder there. On the PC, pick the same Google Drive folder in Tools → Save Sync.\n\nBefore a game starts, the newer save is taken; after it stops, this phone\'s save is sent back. If both changed, Arnix asks which one to keep.</string>
+    <string name="arnix_sync_help">Pick a folder that another app keeps the same as one on your PC. Arnix keeps an \"Arnix Sync\" folder in it.\n\nGoogle Drive does not offer its folders here. Use an ordinary folder on this phone instead, and let an app such as Autosync for Google Drive, FolderSync or Syncthing keep it the same as the folder you picked on the PC (Tools → Arnix → Save Sync). Some cloud apps do show their folders here.\n\nBefore a game starts, the newer save is taken; after it stops, this phone\'s save is sent back. If both changed, Arnix asks which one to keep. The save that is replaced is always backed up first.</string>
     <string name="arnix_sync_current">Syncing with: %1$s</string>
     <string name="arnix_sync_choose">Choose folder</string>
     <string name="arnix_sync_turn_off">Turn off</string>
@@ -1935,6 +1936,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_sync_keep_phone">Keep this phone\'s</string>
     <string name="arnix_sync_use_other">Use %1$s\'s</string>
     <string name="arnix_sync_later">Decide later</string>
+    <string name="arnix_sync_other_profile">Save Sync looks after the saves of %1$s, not of %2$s. To switch, choose the folder again while %2$s is the current profile.</string>
+    <string name="arnix_sync_error_incomplete">the shared save is incomplete; wait for the shared folder to finish syncing</string>
+    <string name="arnix_sync_error_unreadable">this phone\'s save could not be read</string>
+    <string name="arnix_sync_error_folder">the shared folder can\'t be opened</string>
+    <string name="arnix_sync_error_slow">the shared folder takes too long to answer</string>
+    <string name="arnix_restore_title">Restore a Save</string>
+    <string name="arnix_restore_description">Go back to a save that Save Sync replaced</string>
+    <string name="arnix_restore_running">Stop the game first. It would write its own save over the one you restore.</string>
+    <string name="arnix_restore_none">There are no kept saves yet. Save Sync keeps every save it replaces, the newest 10 of each game.</string>
+    <string name="arnix_restore_before">%1$s, kept before a restore</string>
+    <string name="arnix_restore_from">%1$s, from %2$s</string>
+    <string name="arnix_restore_confirm">Go back to this save?\n%1$s\n\nThe save you have now is backed up first.</string>
+    <string name="arnix_restore_button">Restore</string>
+    <string name="arnix_restore_done">The save of %1$s is back.</string>
+    <string name="arnix_restore_failed">The save could not be restored: %1$s</string>
     <!-- Arnix updates folder and covers -->
     <string name="arnix_updates_title">Updates &amp; DLC Folder</string>
     <string name="arnix_updates_description">Install updates and DLC from a folder by themselves</string>
@@ -1992,7 +2008,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="arnix_driver_hint_title">Faster GPU driver</string>
     <string name="arnix_driver_hint_message">This phone has an %1$s GPU. A Turnip driver (open source, by the Mesa project) often runs Switch games faster and with fewer graphics bugs than the phone\'s own driver. Arnix marks the build that suits your GPU; you can go back to the system driver at any time.</string>
     <string name="arnix_driver_hint_open">See drivers</string>
-    <string name="arnix_tuner_note">Arnix tuned this game for next time: %1$s</string>
+    <string name="arnix_tuner_lower">This game often ran slow. Next time it uses %1$s resolution instead of %2$s.</string>
+    <string name="arnix_tuner_higher">This game has room to spare. Next time it uses %1$s resolution instead of %2$s.</string>
+    <string name="arnix_tuner_back">%2$s resolution did not make this game faster. Next time it is back at %1$s.</string>
     <string name="arnix_tuner_title">Auto-tune games</string>
     <string name="arnix_tuner_description">Lowers a game\'s resolution next time when it keeps running slow, and raises it back to your setting when there is room. Turning this off forgets what it learnt.</string>
     <string name="arnix_tuner_turn_off">Turn off</string>

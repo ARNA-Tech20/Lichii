@@ -40,6 +40,8 @@ STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
 ACCENTS = {
     "ff6b95": "2dd4bf", "ff8fae": "5eead4", "2a0a14": "042f2e", "a61e53": "0f766e",
     "97234c": "115e59", "f3b9cd": "99f6e4",
+    # The deeper pink of the icons, which carry white marks and show on both themes
+    "f0386b": "0d9488", "3a2230": "16302f", "8a5f6c": "5f8a84", "5a2f3d": "2f5a55",
 }
 WARNING_RED = "ff8a80"
 RGB = {"255, 107, 149": "45, 212, 191", "255, 143, 174": "94, 234, 212"}
@@ -92,6 +94,8 @@ def recolour(path: pathlib.Path, text: str) -> str:
     text = "\n".join(re.sub(r"ff8fae", WARNING_RED, line, flags=re.I)
                      if re.search(r"destructive", line, re.I) else line
                      for line in text.split("\n"))
+    if path.name == "msgbox_critical.svg":  # An error, not an accent
+        text = re.sub(r"#(ff6b95|2dd4bf)", f"#{WARNING_RED}", text, flags=re.I)
     if path.name == "style.qss":
         text = re.sub(r'(QPushButton\[kind="destructive"\] \{[^}]*?color: )@accentLight@',
                       r"\1@destructive@", text)

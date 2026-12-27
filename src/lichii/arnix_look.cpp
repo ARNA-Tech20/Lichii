@@ -11,6 +11,7 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSlider>
 #include <QVBoxLayout>
 
@@ -18,6 +19,8 @@
 
 #include "common/settings.h"
 #include "lichii/arnix_look.h"
+#include "lichii/spotlight/notice.h"
+#include "lichii/spotlight/theme.h"
 #include "qt_common/config/qt_config.h"
 #include "video_core/post_processing/fx_chain.h"
 #include "video_core/post_processing/fx_preset.h"
@@ -44,6 +47,10 @@ std::string_view PresetName(Look look) {
 
 std::string ColourKey(u64 title_id) {
     return title_id == 0 ? std::string{"colour"} : fmt::format("colour_{:016X}", title_id);
+}
+
+std::string LookKey(u64 title_id) {
+    return fmt::format("look_{:016X}", title_id);
 }
 
 bool Near(float a, float b) {
@@ -143,6 +150,78 @@ void ApplyLook(Look look) {
     }
 }
 
+Effects Effects::Current() {
+    return {.own = !Settings::values.post_shader_enabled.UsingGlobal(),
+            .enabled = Settings::values.post_shader_enabled.GetValue(),
+            .preset = VideoCore::GetActiveFxPreset(),
+            .chain = Settings::values.post_shader_chain.GetValue()};
+}
+
+void Effects::Apply() const {
+    if (own) {
+        VideoCore::UsePerGameFxSettings();
+    } else {
+        VideoCore::UseGlobalFxSettings();
+    }
+    Settings::values.post_shader_chain.SetValue(chain);
+    VideoCore::FxChain::Instance().LoadFromSettings();
+    VideoCore::SetActiveFxPreset(preset);
+    Settings::values.post_shader_enabled.SetValue(enabled);
+}
+
+bool HasOwnLook(QtConfig& config, u64 title_id) {
+    return title_id != 0 && !config.ArnixValue(LookKey(title_id)).empty();
+}
+
+void SaveOwnLook(QtConfig& config, u64 title_id) {
+    // "<on>=<preset>=<chain>", the chain too as the player may have changed the preset's effects.
+    // Preset names have no '=' in them.
+    const Effects effects = Effects::Current();
+    config.SetArnixValue(LookKey(title_id), fmt::format("{}={}={}", effects.enabled ? 1 : 0,
+                                                        effects.preset, effects.chain));
+}
+
+void ClearOwnLook(QtConfig& config, u64 title_id) {
+    if (HasOwnLook(config, title_id)) {
+        config.SetArnixValue(LookKey(title_id), {});
+    }
+}
+
+void UseOwnLook(QtConfig& config, u64 title_id) {
+    if (!HasOwnLook(config, title_id) || !Settings::values.post_shader_enabled.UsingGlobal() ||
+        !Settings::values.post_shader_chain.UsingGlobal()) {
+        return;
+    }
+    const std::string saved = config.ArnixValue(LookKey(title_id));
+    const auto preset_at = saved.find('=');
+    const auto chain_at =
+        preset_at == std::string::npos ? preset_at : saved.find('=', preset_at + 1);
+    if (chain_at == std::string::npos) {
+        return;
+    }
+    Effects{.own = true,
+            .enabled = saved.starts_with('1'),
+            .preset = saved.substr(preset_at + 1, chain_at - preset_at - 1),
+            .chain = saved.substr(chain_at + 1)}
+        .Apply();
+}
+
+bool EffectsSetElsewhere(QtConfig& config, u64 title_id) {
+    return title_id != 0 && !Settings::values.post_shader_enabled.UsingGlobal() &&
+           !HasOwnLook(config, title_id);
+}
+
+void ChooseLook(QtConfig& config, u64 title_id, Look look) {
+    const bool elsewhere = EffectsSetElsewhere(config, title_id);
+    if (title_id != 0 && Settings::values.post_shader_enabled.UsingGlobal()) {
+        VideoCore::UsePerGameFxSettings();
+    }
+    ApplyLook(look);
+    if (title_id != 0 && !elsewhere) {
+        SaveOwnLook(config, title_id);
+    }
+}
+
 void ApplyColour(const Colour& colour) {
     std::vector<VideoCore::FxChainEntry> extra;
     if (!colour.Neutral()) {
@@ -236,23 +315,40 @@ void ClearOwnColour(QtConfig& config, u64 title_id) {
 
 LookDialog::LookDialog(QtConfig& config_, u64 title_id_, const QString& game_name,
                        QWidget* parent)
-    : QDialog(parent), config{config_}, title_id{title_id_}, initial_look{CurrentLook()},
-      initial_colour{ColourFor(config_, title_id_)},
-      initial_chain{Settings::values.post_shader_chain.GetValue()},
-      initial_preset{VideoCore::GetActiveFxPreset()},
-      initial_enabled{Settings::values.post_shader_enabled.GetValue()} {
+    : Spotlight::Dialog(parent), config{config_}, title_id{title_id_},
+      look_fixed{EffectsSetElsewhere(config_, title_id_)},
+      initial_colour{ColourFor(config_, title_id_)}, initial_effects{Effects::Current()} {
     setWindowTitle(tr("Look & Colour"));
-    setMinimumWidth(440);
+    SetIcon(u"palette", Spotlight::Color::Accent());
+    if (title_id != 0) {
+        SetSubtitle(game_name);
+        // What is tried out here stays with the game until it is accepted for all of them.
+        if (!initial_effects.own) {
+            VideoCore::UsePerGameFxSettings();
+        }
+    }
+    setMinimumWidth(460);
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
 
-    auto* look_title = new QLabel(tr("<b>Look</b> (all games)"), this);
+    if (Settings::values.hdr_mode.GetValue() != Settings::HdrMode::Off) {
+        auto* hdr = new Spotlight::Notice;
+        hdr->SetTone(Spotlight::Notice::Tone::Warning);
+        hdr->setText(tr("HDR output is on in the graphics settings. A game shown in HDR gets no "
+                        "look, colour or other effects: turn HDR off to use them."));
+        layout->addWidget(hdr);
+        layout->addSpacing(8);
+    }
+
+    auto* look_title = new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Look")), this);
     layout->addWidget(look_title);
     auto* look_row = new QGridLayout;
     auto* group = new QButtonGroup(this);
     for (size_t i = 0; i < Looks.size(); ++i) {
         auto* button = new QPushButton(LookName(Looks[i]), this);
         button->setCheckable(true);
-        button->setChecked(Looks[i] == initial_look);
+        button->setAutoDefault(false);
+        button->setEnabled(!look_fixed);
         group->addButton(button, static_cast<int>(i));
         look_row->addWidget(button, 0, static_cast<int>(i));
         look_buttons[i] = button;
@@ -263,15 +359,12 @@ LookDialog::LookDialog(QtConfig& config_, u64 title_id_, const QString& game_nam
     layout->addWidget(look_description);
     connect(group, &QButtonGroup::idClicked, this, [this](int id) {
         ApplyLook(Looks[static_cast<size_t>(id)]);
+        look_changed = true;
         Refresh();
     });
 
     layout->addSpacing(12);
-    auto* colour_title = new QLabel(
-        title_id == 0 ? tr("<b>Colour</b> (all games)")
-                      : tr("<b>Colour</b> for %1").arg(game_name.toHtmlEscaped()),
-        this);
-    layout->addWidget(colour_title);
+    layout->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Colour")), this));
 
     auto* grid = new QGridLayout;
     const std::array<QString, 4> names{tr("Brightness"), tr("Contrast"), tr("Saturation"),
@@ -280,6 +373,7 @@ LookDialog::LookDialog(QtConfig& config_, u64 title_id_, const QString& game_nam
                                      initial_colour.saturation, initial_colour.gamma};
     for (size_t i = 0; i < sliders.size(); ++i) {
         auto* slider = new QSlider(Qt::Horizontal, this);
+        slider->setMinimumHeight(24); // Else the style cuts the handle off
         slider->setRange(SliderRange[i][0], SliderRange[i][1]);
         slider->setValue(static_cast<int>(std::lround(start[i] * 100.0f)));
         values[i] = new QLabel(this);
@@ -295,7 +389,20 @@ LookDialog::LookDialog(QtConfig& config_, u64 title_id_, const QString& game_nam
     }
     layout->addLayout(grid);
 
+    if (title_id != 0) {
+        layout->addSpacing(12);
+        layout->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Use for")), this));
+        this_game = new QRadioButton(tr("This game only"), this);
+        auto* all_games = new QRadioButton(tr("All games without a look or colour of their own"),
+                                           this);
+        this_game->setChecked(true);
+        layout->addWidget(this_game);
+        layout->addWidget(all_games);
+        layout->addSpacing(4);
+    }
+
     auto* reset = new QPushButton(tr("Reset Colour"), this);
+    reset->setAutoDefault(false);
     connect(reset, &QPushButton::clicked, this, [this] {
         const std::array<int, 4> neutral{0, 100, 100, 100};
         for (size_t i = 0; i < sliders.size(); ++i) {
@@ -324,10 +431,17 @@ Colour LookDialog::SliderColour() const {
 
 void LookDialog::Refresh() {
     const Look look = CurrentLook();
+    // A Custom chain leaves every button up, which an exclusive group doesn't allow.
+    auto* const group = look_buttons[0]->group();
+    group->setExclusive(false);
     for (size_t i = 0; i < Looks.size(); ++i) {
         look_buttons[i]->setChecked(Looks[i] == look);
     }
-    look_description->setText(LookDescription(look));
+    group->setExclusive(true);
+    look_description->setText(
+        look_fixed ? tr("This game's effects are set in its Properties, or were turned off for a "
+                        "safe start, so its look can't be changed here.")
+                   : LookDescription(look));
     const Colour colour = SliderColour();
     const std::array<float, 4> shown{colour.brightness, colour.contrast, colour.saturation,
                                      colour.gamma};
@@ -336,24 +450,41 @@ void LookDialog::Refresh() {
     }
 }
 
+bool LookDialog::ForThisGame() const {
+    return this_game != nullptr && this_game->isChecked();
+}
+
 void LookDialog::accept() {
     const Colour colour = SliderColour();
-    // A game keeps its own colour only when it differs from the one for all games.
-    if (title_id != 0 && colour.Serialize() == ColourFor(config, 0).Serialize()) {
-        ClearOwnColour(config, title_id);
+    if (ForThisGame()) {
+        // A game keeps its own colour only when it differs from the one for all games.
+        if (colour.Serialize() == ColourFor(config, 0).Serialize()) {
+            ClearOwnColour(config, title_id);
+        } else {
+            SaveColour(config, title_id, colour);
+        }
+        if (look_changed) {
+            SaveOwnLook(config, title_id);
+        } else if (!initial_effects.own) {
+            initial_effects.Apply(); // Still the look for all games
+        }
     } else {
-        SaveColour(config, title_id, colour);
+        SaveColour(config, 0, colour);
+        ClearOwnColour(config, title_id);
+        if (title_id != 0 && !look_fixed) {
+            Effects effects = Effects::Current();
+            effects.own = false;
+            effects.Apply();
+            ClearOwnLook(config, title_id);
+        }
     }
-    QDialog::accept();
+    Spotlight::Dialog::accept();
 }
 
 void LookDialog::reject() {
-    Settings::values.post_shader_chain.SetValue(initial_chain);
-    VideoCore::FxChain::Instance().LoadFromSettings();
-    VideoCore::SetActiveFxPreset(initial_preset);
-    Settings::values.post_shader_enabled.SetValue(initial_enabled);
+    initial_effects.Apply();
     ApplyColour(initial_colour);
-    QDialog::reject();
+    Spotlight::Dialog::reject();
 }
 
 } // namespace ArnixLook

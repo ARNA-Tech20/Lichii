@@ -195,10 +195,64 @@ class HomeSettingsFragment : Fragment() {
             .show()
     }
 
+    /** A game, then one of its kept saves, then a last question. */
+    private fun showRestoreSave() {
+        val context = requireContext()
+        if (NativeLibrary.isRunning()) {
+            Toast.makeText(context, R.string.arnix_restore_running, Toast.LENGTH_LONG).show()
+            return
+        }
+        val byGame = ArnixSaveSync.backups().groupBy { it.titleIdHex }
+        if (byGame.isEmpty()) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.arnix_restore_title)
+                .setMessage(R.string.arnix_restore_none)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val titles = gamesViewModel.games.value.associate { it.programIdHex.uppercase() to it.title }
+        val games = byGame.keys.sortedBy { (titles[it] ?: it).lowercase() }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.arnix_restore_title)
+            .setItems(games.map { titles[it] ?: it }.toTypedArray()) { _, which ->
+                val id = games[which]
+                showBackupsOf(titles[id] ?: id, byGame.getValue(id))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showBackupsOf(title: String, backups: List<ArnixSaveSync.Backup>) {
+        val context = requireContext()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(title)
+            .setItems(backups.map { it.describe(context) }.toTypedArray()) { _, which ->
+                val backup = backups[which]
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(title)
+                    .setMessage(getString(R.string.arnix_restore_confirm, backup.describe(context)))
+                    .setPositiveButton(R.string.arnix_restore_button) { _, _ ->
+                        val error = NativeLibrary.arnixRestoreSave(backup.path)
+                        val text = if (error.isEmpty()) {
+                            getString(R.string.arnix_restore_done, title)
+                        } else {
+                            getString(R.string.arnix_restore_failed, error)
+                        }
+                        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private val pickSyncFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) {
                 ArnixSaveSync.setTreeUri(requireContext(), uri)
+                NativeLibrary.arnixSyncUseProfile()
                 Toast.makeText(requireContext(), R.string.arnix_sync_on, Toast.LENGTH_LONG).show()
                 val context = requireContext().applicationContext
                 CoroutineScope(Dispatchers.IO).launch { ArnixSharedSettings.pull(context) }
@@ -343,7 +397,8 @@ class HomeSettingsFragment : Fragment() {
                                 if (current == null) {
                                     getString(R.string.arnix_sync_help)
                                 } else {
-                                    getString(R.string.arnix_sync_current, current.lastPathSegment)
+                                    getString(R.string.arnix_sync_current, current.lastPathSegment) +
+                                        "\n\n" + getString(R.string.arnix_sync_help)
                                 }
                             )
                             .setPositiveButton(R.string.arnix_sync_choose) { _, _ ->
@@ -359,6 +414,14 @@ class HomeSettingsFragment : Fragment() {
                             .setNeutralButton(android.R.string.cancel, null)
                             .show()
                     }
+                )
+            )
+            add(
+                HomeSetting(
+                    R.string.arnix_restore_title,
+                    R.string.arnix_restore_description,
+                    R.drawable.ic_restore,
+                    { showRestoreSave() }
                 )
             )
         }

@@ -6,8 +6,11 @@
 #define VMA_IMPLEMENTATION
 #include "video_core/vulkan_common/vma.h"
 
+#include <array>
 #include <mutex>
 #include <chrono>
+#include <ctime>
+#include <optional>
 #include <filesystem>
 #include <cstdlib>
 #include <fmt/format.h>
@@ -89,6 +92,7 @@ extern "C" {
 #include "core/loader/loader.h"
 #include "frontend_common/config.h"
 #include "frontend_common/firmware_manager.h"
+#include "frontend_common/save_restore.h"
 #include "frontend_common/save_sync.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/mod_import.h"
@@ -823,6 +827,68 @@ jint InitFFmpegOnLoad(JavaVM* vm) {
 }
 }
 
+// Arnix: what the save functions below work with. The app holds the shared folder: it copies the
+// game's part into a local mirror before, and an upload back out after.
+namespace {
+
+namespace SaveSync = FrontendCommon::SaveSync;
+namespace SaveBackups = FrontendCommon::SaveBackups;
+
+/// An upload that the app is still copying to the shared folder
+std::optional<std::pair<SaveSync::Session, SaveSync::Result>> g_pending_sync;
+std::mutex g_pending_sync_mutex;
+
+SaveSync::Profile CurrentSyncProfile() {
+    const auto user = EmulationSession::GetInstance().System().GetProfileManager().GetUser(
+        static_cast<std::size_t>(Settings::values.current_user.GetValue()));
+    if (!user || !user->IsValid()) {
+        return {};
+    }
+    const u128 id = user->AsU128();
+    return {fmt::format("{:016X}{:016X}", id[1], id[0]), user->RawString()};
+}
+
+/// The name of the profile with these save folders, empty when there is none
+std::string SyncProfileName(const std::string& folder) {
+    const auto& manager = EmulationSession::GetInstance().System().GetProfileManager();
+    for (const auto& uuid : manager.GetAllUsers()) {
+        const u128 id = uuid.AsU128();
+        Service::Account::ProfileBase profile{};
+        if (uuid.IsValid() && fmt::format("{:016X}{:016X}", id[1], id[0]) == folder &&
+            manager.GetProfileBase(uuid, profile)) {
+            return Common::StringFromFixedZeroTerminatedBuffer(
+                reinterpret_cast<const char*>(profile.username.data()), profile.username.size());
+        }
+    }
+    return {};
+}
+
+std::filesystem::path PathFromUtf8(const std::string& text) {
+    return std::filesystem::path{std::u8string(text.begin(), text.end())};
+}
+
+/// `sync_root` is left empty for the functions that only touch this phone's saves.
+SaveSync::Session SyncSession(const std::filesystem::path& sync_root) {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    std::array<char, 32> stamp{};
+    std::strftime(stamp.data(), stamp.size(), "%Y%m%d-%H%M%S", &local);
+    return {
+        .save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir) / "user" / "save",
+        .sync_root = sync_root,
+        .state_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync",
+        .profile = CurrentSyncProfile(),
+        .device = "Android",
+        .now_ms = static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch())
+                                       .count()),
+        .stamp = stamp.data(),
+    };
+}
+
+} // Anonymous namespace
+
 extern "C" {
 
 void Java_io_github_zortos293_lichii_NativeLibrary_surfaceChanged(JNIEnv* env, jobject instance,
@@ -1098,10 +1164,15 @@ jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixTunerFinish(JNIEnv* e
     if (!outcome.note.empty()) {
         LOG_INFO(Frontend, "Arnix tuner: {}", outcome.note);
     }
-    // "<state>|<note>": the app keeps the state per game and shows the note.
+    // "<state>|<change>|<resolution>|<before>": the app keeps the state per game and tells what
+    // changed (a Tuner::Change).
     return Common::Android::ToJString(
-        env, outcome.next == g_tuner_state ? std::string{}
-                                           : Tuner::Serialize(outcome.next) + "|" + outcome.note);
+        env, outcome.next == g_tuner_state
+                 ? std::string{}
+                 : fmt::format("{}|{}|{}|{}", Tuner::Serialize(outcome.next),
+                               static_cast<int>(outcome.change),
+                               Tuner::ResolutionName(outcome.resolution),
+                               Tuner::ResolutionName(used)));
 }
 
 jdoubleArray Java_io_github_zortos293_lichii_NativeLibrary_getPerfStats(JNIEnv* env, jclass clazz) {
@@ -2466,85 +2537,120 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_zortos293_lichii_NativeLibrary_getDe
     return result;
 }
 
-// Arnix: one game's save against the shared sync folder (a local mirror of the Google Drive
-// folder, which the app copies in before and out after). choice: 0 decide, 1 keep this phone's
-// save on a conflict, 2 take the shared one. Returns "<code>|<device>|<updated ms>|<message>"
-// with code 0 nothing to do, 1 uploaded, 2 downloaded, 3 conflict (ask), -1 error.
+// Arnix: one game's saves against the mirror of the shared folder. choice: 0 decide, 1 keep this
+// phone's save on a conflict, 2 take the shared one. Returns "<code>|<device>|<updated ms>|
+// <uploaded folders, comma separated>|<message>" with code 0 nothing to do, 1 uploaded to the
+// mirror, 2 downloaded, 3 conflict (ask), 4 another profile (its name, then this one's, are the
+// device and the message), -1 error. Nothing is recorded for an upload until arnixSyncCommit.
 jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncSave(JNIEnv* env, jobject obj,
                                                                      jstring j_sync_root,
                                                                      jstring j_program_id,
                                                                      jboolean starting,
                                                                      jint choice) {
-    namespace Sync = FrontendCommon::SaveSync;
     const auto reply = [env](int code, const std::string& device, u64 updated,
-                             const std::string& message) {
+                             const std::string& uploaded, const std::string& message) {
         return Common::Android::ToJString(
-            env, fmt::format("{}|{}|{}|{}", code, device, updated, message));
+            env, fmt::format("{}|{}|{}|{}|{}", code, device, updated, uploaded, message));
     };
-    const std::string root_text = Common::Android::GetJString(env, j_sync_root);
+    const std::string root = Common::Android::GetJString(env, j_sync_root);
     const u64 title_id = EmulationSession::GetProgramId(env, j_program_id);
-    if (title_id == 0 || root_text.empty()) {
-        return reply(0, "", 0, "");
+    const auto session = SyncSession(PathFromUtf8(root));
+    if (title_id == 0 || root.empty() || session.profile.folder.empty()) {
+        return reply(0, "", 0, "", "");
     }
-    const std::filesystem::path root{std::u8string(root_text.begin(), root_text.end())};
-    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
-    const auto state_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync";
-    const auto local = Sync::FindSaveDir(save_root, title_id);
-    const std::string local_hash = local ? Sync::HashSaveDir(*local) : std::string{};
-    const auto remote = Sync::ReadRemoteMeta(root, title_id);
-    const std::string device = remote ? remote->device : std::string{};
-    const u64 updated = remote ? remote->updated_ms : 0;
+    const std::string bound = SaveSync::BoundProfile(session.state_dir);
+    if (const std::string name = SyncProfileName(bound); name.empty()) {
+        SaveSync::BindProfile(session.state_dir, session.profile.folder);
+    } else if (bound != session.profile.folder) {
+        return reply(4, name, 0, "", SyncProfileName(session.profile.folder));
+    }
 
-    auto action = Sync::Decide(local_hash, Sync::ReadLocalState(state_dir, title_id), remote);
-    if ((starting && action == Sync::Action::Upload) ||
-        (!starting && action == Sync::Action::Download)) {
-        action = Sync::Action::None;
+    auto result = SaveSync::Sync(session, title_id, starting,
+                                 choice == 1   ? SaveSync::Choice::KeepMine
+                                 : choice == 2 ? SaveSync::Choice::TakeTheirs
+                                               : SaveSync::Choice::Ask);
+    if (result.action == SaveSync::Action::Conflict) {
+        return reply(3, result.other_device, result.other_updated_ms, "", "");
     }
-    if (action == Sync::Action::Conflict) {
-        if (choice == 0) {
-            return reply(3, device, updated, "");
-        }
-        action = choice == 1 ? Sync::Action::Upload : Sync::Action::Download;
+    std::string uploaded;
+    for (const auto& folder : result.uploaded) {
+        uploaded += (uploaded.empty() ? "" : ",") + folder;
     }
-    const auto now = static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                          std::chrono::system_clock::now().time_since_epoch())
-                                          .count());
-    const std::string stamp = fmt::format("{}", now);
-    std::string error;
-    std::optional<Sync::LocalState> synced;
-    int code = 0;
-    if (action == Sync::Action::Upload && local) {
-        if (remote) {
-            // Keep the other device's save before it is replaced.
-            std::error_code ec;
-            const auto backup = state_dir / "backups" / fmt::format("{:016X}", title_id) /
-                                (stamp + "-" + remote->device);
-            std::filesystem::create_directories(backup, ec);
-            std::filesystem::copy(root / fmt::format("{:016X}", title_id) / "save", backup,
-                                  std::filesystem::copy_options::recursive, ec);
-        }
-        synced = Sync::Upload(*local, root, title_id, "Android", now, error);
-        code = 1;
-    } else if (action == Sync::Action::Download) {
-        const auto target = local ? local : Sync::NewSaveDir(save_root, title_id);
-        if (!target) {
-            error = "no profile has saved a game on this phone yet; start any game once";
+    {
+        std::scoped_lock lock{g_pending_sync_mutex};
+        g_pending_sync.reset();
+        if (uploaded.empty()) {
+            SaveSync::Commit(session, result);
         } else {
-            synced = Sync::Download(root, title_id, *target, state_dir / "backups", stamp, error);
-            code = 2;
+            g_pending_sync.emplace(session, result);
         }
-    } else if (action == Sync::Action::None && !local_hash.empty() && remote &&
-               remote->hash == local_hash) {
-        synced = Sync::LocalState{local_hash, remote->updated_ms};
     }
-    if (!error.empty()) {
-        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, error);
-        return reply(-1, device, updated, error);
+    if (!result.error.empty()) {
+        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, result.error);
+        return reply(-1, result.other_device, result.other_updated_ms, uploaded, result.error);
     }
-    if (synced) {
-        Sync::WriteLocalState(state_dir, title_id, *synced);
+    const int code = !uploaded.empty()                                ? 1
+                     : result.action == SaveSync::Action::Download ? 2
+                                                                   : 0;
+    return reply(code, result.other_device, result.other_updated_ms, uploaded, "");
+}
+
+// Arnix: the shared folder now holds what arnixSyncSave uploaded to the mirror.
+void Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncCommit(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{g_pending_sync_mutex};
+    if (g_pending_sync) {
+        SaveSync::Commit(g_pending_sync->first, g_pending_sync->second);
+        g_pending_sync.reset();
     }
-    return reply(synced ? code : 0, device, updated, "");
+}
+
+// Arnix: the profile that is in use now becomes the one whose saves sync.
+void Java_io_github_zortos293_lichii_NativeLibrary_arnixSyncUseProfile(JNIEnv* env, jobject obj) {
+    const auto session = SyncSession({});
+    if (!session.profile.folder.empty()) {
+        SaveSync::BindProfile(session.state_dir, session.profile.folder);
+    }
+}
+
+// Arnix: the saves that Save Sync replaced, "<title id, 16 hex digits>|<stamp>|<path>" each, the
+// newest of a game first.
+jobjectArray Java_io_github_zortos293_lichii_NativeLibrary_arnixListSaveBackups(JNIEnv* env,
+                                                                                jobject obj) {
+    const auto entries = SaveBackups::List(SyncSession({}).state_dir / "backups", {});
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(entries.size()),
+                                              Common::Android::GetStringClass(), nullptr);
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        jstring line = Common::Android::ToJString(
+            env, fmt::format("{:016X}|{}|{}", entries[i].title_id, entries[i].stamp,
+                             Common::FS::PathToUTF8String(entries[i].path)));
+        env->SetObjectArrayElement(result, static_cast<jsize>(i), line);
+        env->DeleteLocalRef(line);
+    }
+    return result;
+}
+
+// Arnix: puts the backup at `path` (from arnixListSaveBackups) back, after backing up the save
+// that is there now. Returns why it could not, empty when all went well.
+jstring Java_io_github_zortos293_lichii_NativeLibrary_arnixRestoreSave(JNIEnv* env, jobject obj,
+                                                                        jstring j_path) {
+    const auto session = SyncSession({});
+    const auto backups = session.state_dir / "backups";
+    const std::string path = Common::Android::GetJString(env, j_path);
+    std::string error = "the backup is gone";
+    for (const auto& entry : SaveBackups::List(backups, {})) {
+        if (Common::FS::PathToUTF8String(entry.path) != path) {
+            continue;
+        }
+        error.clear();
+        if (!SaveBackups::Restore(entry, session.save_root,
+                                  SaveSync::SaveDir(session.save_root, entry.title_id,
+                                                    session.profile, SaveSync::Kind::Account),
+                                  backups, session.stamp, error)) {
+            LOG_ERROR(Frontend, "Restoring the save of {:016X} failed: {}", entry.title_id, error);
+        }
+        break;
+    }
+    return Common::Android::ToJString(env, error);
 }
 
 // Arnix: installs an extracted mod or cheat pack (Atmosphère or emulator layout) for the games

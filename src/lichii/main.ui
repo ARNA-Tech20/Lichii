@@ -175,13 +175,6 @@
     <property name="title">
      <string>&amp;Tools</string>
     </property>
-    <addaction name="action_Install_Mod_Packs"/>
-    <addaction name="action_Save_Backup"/>
-    <addaction name="action_Look_Colour"/>
-    <addaction name="action_Updates_Folder"/>
-    <addaction name="action_Game_Covers"/>
-    <addaction name="action_Save_Sync"/>
-    <addaction name="action_Update_Channel"/>
     <widget class="QMenu" name="menu_cabinet_applet">
      <property name="title">
       <string>Am&amp;iibo</string>
@@ -251,8 +244,6 @@
     <addaction name="separator"/>
     <addaction name="action_Apply_Recommended_Settings"/>
     <addaction name="action_Restore_Previous_Settings"/>
-    <addaction name="action_Auto_Optimize"/>
-    <addaction name="action_Low_End_Preset"/>
     <addaction name="separator"/>
     <addaction name="action_Check_For_Updates"/>
     <addaction name="action_Whats_New"/>
@@ -275,41 +266,6 @@
    </property>
    <property name="toolTip">
     <string>Keep the saved window size instead of resizing automatically when a game starts.</string>
-   </property>
-  </action>
-  <action name="action_Update_Channel">
-   <property name="text">
-    <string>Update &amp;Channel...</string>
-   </property>
-  </action>
-  <action name="action_Look_Colour">
-   <property name="text">
-    <string>&amp;Look &amp;&amp; Colour...</string>
-   </property>
-  </action>
-  <action name="action_Updates_Folder">
-   <property name="text">
-    <string>&amp;Updates &amp;&amp; DLC Folder...</string>
-   </property>
-  </action>
-  <action name="action_Game_Covers">
-   <property name="text">
-    <string>Game &amp;Covers...</string>
-   </property>
-  </action>
-  <action name="action_Save_Sync">
-   <property name="text">
-    <string>Save S&amp;ync with Phone (Google Drive)...</string>
-   </property>
-  </action>
-  <action name="action_Save_Backup">
-   <property name="text">
-    <string>Automatic &amp;Save Backup...</string>
-   </property>
-  </action>
-  <action name="action_Install_Mod_Packs">
-   <property name="text">
-    <string>Install &amp;Mods (Atmosphère / ZIP)...</string>
    </property>
   </action>
   <action name="action_Install_File_NAND">
@@ -502,16 +458,6 @@
   <action name="action_Apply_Recommended_Settings">
    <property name="text">
     <string>Apply Recommended &amp;Settings...</string>
-   </property>
-  </action>
-  <action name="action_Auto_Optimize">
-   <property name="text">
-    <string>&amp;Auto-Optimize for This PC...</string>
-   </property>
-  </action>
-  <action name="action_Low_End_Preset">
-   <property name="text">
-    <string>Optimize for &amp;Low-End PC...</string>
    </property>
   </action>
   <action name="action_Restore_Previous_Settings">

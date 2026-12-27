@@ -1,45 +1,40 @@
 {
-  "summary": "Lebih 1,500 commit pembaikan Lichii digabungkan, dan ciri Arnix yang belum betul dibaiki: penala, mula selamat, kongsi shader dan penjimat bateri.",
+  "summary": "Save lebih selamat dan boleh dipulihkan, gaya disimpan bagi setiap game, shader dikongsi antara GPU berbeza, satu halaman Arnix dalam Settings, dan Bahasa Melayu untuk bahagian Arnix.",
   "changes": [
     {
-      "icon": "gamepad",
-      "title": "Enjin terkini daripada Lichii",
-      "body": "Semua perubahan Lichii sehingga 24 Disember: shader dibina lebih laju, kurang kerja CPU dalam banyak game, dan pembaikan untuk Hogwarts Legacy, Super Mario Galaxy 2, Minecraft, Metroid Prime 4, Pokémon Legends: Z-A, Mario Kart 8 Deluxe dan banyak lagi. Satu punca crash pada GPU AMD RDNA3 di Windows juga dibaiki. OpenGL sudah dibuang; tetapan anda bertukar ke Vulkan sendiri."
-    },
-    {
-      "icon": "cpu",
-      "title": "Penala yang lebih bijak",
-      "body": "Resolusi yang lebih rendah kini mesti terbukti membantu. Jika FPS tidak naik, gambar yang lebih tajam dikembalikan. Game yang memang terkunci pada 30 FPS tidak lagi dianggap perlahan, dan di PC resolusi tidak turun bawah 0.75x."
-    },
-    {
-      "icon": "apps",
-      "title": "Penala Android kini benar-benar berfungsi",
-      "body": "Dahulu FPS hanya diukur bila paparan FPS dihidupkan. Kini ia diukur sentiasa. Tetapan Arnix juga ada kumpulannya sendiri dalam Settings, dan permainan tidak lagi terputus bila skrin dicipta semula."
+      "icon": "download",
+      "title": "Save Sync yang tidak kehilangan save",
+      "body": "Save hanya dikira sudah disamakan selepas ia benar-benar sampai ke folder kongsi. Jika muat naik gagal, save lama tidak lagi menggantikan yang baharu. Hanya save profil anda disamakan, bukan cache atau save profil lain, dan game yang dibuka terus daripada fail juga disamakan."
     },
     {
       "icon": "clock",
-      "title": "Penjimat bateri dengan pilihan",
-      "body": "Tools → Battery Saver: Off, Balanced (tanpa frame generation, resolusi turun satu tahap) atau Longest battery (Balanced dan 30 FPS). Lalai kini Balanced, jadi game 60 FPS tidak lagi dihadkan kepada 30 FPS atas bateri."
-    },
-    {
-      "icon": "bug",
-      "title": "Mula selamat tanpa amaran palsu",
-      "body": "Membatalkan pilihan profil atau menghentikan game sendiri tidak lagi dikira sebagai crash, dan mesejnya tidak lagi menahan game daripada bermula."
-    },
-    {
-      "icon": "layers",
-      "title": "Kongsi cache shader digabungkan",
-      "body": "Shader daripada dua PC kini digabungkan, bukan fail yang lebih besar menggantikan yang lain. Cache daripada versi lama tidak boleh menimpa yang baharu."
+      "title": "Pulihkan save lama",
+      "body": "Pilih game dan tarikh, dan save itu kembali. Save yang ada sekarang disalin dahulu. Ada pada PC (Tools → Arnix) dan Android (Settings → Arnix)."
     },
     {
       "icon": "image",
-      "title": "Laporan stutter tidak menghalang",
-      "body": "Laporan dibuka di sebelah library, jadi anda boleh terus mula game seterusnya, dan ia juga keluar bila bermain atas bateri."
+      "title": "Gaya bagi setiap game",
+      "body": "Pantas, Seimbang, Cantik atau Kartun kini boleh disimpan untuk satu game sahaja pada PC, seperti warna. Jika HDR hidup, Arnix memberitahu bahawa gaya dan warna tidak digunakan. Pada Android, Cancel kini mengembalikan kesan tersuai anda dan dialog boleh ditatal."
     },
     {
-      "icon": "download",
-      "title": "Saluran kemas kini",
-      "body": "Stable dan Test kini ada dalam Settings → General → Updates. Jika anda belum memilih, anda menerima semua build (Test), di PC dan Android. Dahulu lalainya Stable, yang masih kosong, jadi makluman build baharu tidak pernah keluar."
+      "icon": "layers",
+      "title": "Shader untuk semua PC anda",
+      "body": "Shader yang siap pada satu PC kini dikongsi dengan PC lain walaupun kad grafiknya berbeza, contohnya AMD dan NVIDIA."
+    },
+    {
+      "icon": "apps",
+      "title": "Halaman Arnix",
+      "body": "Semua ciri Arnix ada pada satu halaman dalam Settings dan satu menu di bawah Tools. Mesej Arnix kini kelihatan dalam skrin penuh, Big Picture dan library."
+    },
+    {
+      "icon": "globe",
+      "title": "Bahasa Melayu",
+      "body": "Bahagian Arnix kini dalam Bahasa Melayu pada PC dan Android. Pilih Melayu dalam Settings → General, atau dalam tetapan bahasa aplikasi pada Android. Bahagian lain kekal dalam bahasa Inggeris."
+    },
+    {
+      "icon": "gamepad",
+      "title": "Enjin terkini daripada Lichii",
+      "body": "Semua perubahan Lichii sehingga 27 Disember digabungkan, termasuk pembaikan untuk Pokémon Sword dan Shield yang beku semasa menyimpan, Super Mario Galaxy 2, Super Mario Party Jamboree dan Ocarina of Time."
     }
   ]
 }

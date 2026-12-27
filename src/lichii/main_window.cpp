@@ -29,8 +29,6 @@
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "common/shutdown_progress.h"
-#include "frontend_common/save_sync.h"
-#include "frontend_common/save_backup.h"
 #include "frontend_common/data_manager.h"
 #include "frontend_common/mod_import.h"
 #include "frontend_common/settings_generator.h"
@@ -38,6 +36,7 @@
 #ifdef HAS_RESHADE
 #include "configuration/configure_post_processing.h"
 #include "lichii/arnix_look.h"
+#include "video_core/post_processing/fx_chain.h"
 #include "video_core/post_processing/fx_preset.h"
 #endif
 #include "updater/update_dialog.h"
@@ -1846,6 +1845,7 @@ void MainWindow::InitializeWidgets() {
     post_shader_status_action = effects->addAction(tr("Enable effects"), this, [this] {
         Settings::values.post_shader_enabled.SetValue(
             !Settings::values.post_shader_enabled.GetValue());
+        KeepGameEffects();
         UpdatePostShaderText();
     });
     post_shader_status_action->setCheckable(true);
@@ -1853,6 +1853,7 @@ void MainWindow::InitializeWidgets() {
         effects->addAction(QString::fromStdString(preset.name), this, [this, name = preset.name] {
             VideoCore::ApplyFxPreset(name);
             Settings::values.post_shader_enabled.SetValue(true);
+            KeepGameEffects();
             UpdatePostShaderText();
         });
     }
@@ -1865,7 +1866,7 @@ void MainWindow::InitializeWidgets() {
     auto* looks = new QActionGroup(look_menu);
     for (const auto look : ArnixLook::Looks) {
         auto* action = look_menu->addAction(ArnixLook::LookName(look), this, [this, look] {
-            ArnixLook::ApplyLook(look);
+            ArnixLook::ChooseLook(*config, emulation_running ? backup_title_id : 0, look);
             config->SaveAllValues();
             UpdatePostShaderText();
             UpdateInGameGraphicsSummary();
@@ -2847,76 +2848,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_About, &MainWindow::OnAbout);
     connect_menu(ui->action_Eden_Dependencies, &MainWindow::OnEdenDependencies);
     connect_menu(ui->action_Apply_Recommended_Settings, &MainWindow::OnApplyRecommendedSettings);
-    connect_menu(ui->action_Low_End_Preset, &MainWindow::OnApplyLowEndPreset);
-    connect_menu(ui->action_Auto_Optimize, &MainWindow::OnAutoOptimizeForThisPc);
-    connect_menu(ui->action_Install_Mod_Packs, &MainWindow::OnInstallModPacks);
-    connect_menu(ui->action_Save_Backup, &MainWindow::OnSaveBackupSettings);
-    connect_menu(ui->action_Update_Channel, &MainWindow::OnUpdateChannel);
-    connect_menu(ui->action_Save_Sync, &MainWindow::OnSaveSyncSettings);
-    connect_menu(ui->action_Updates_Folder, &MainWindow::OnUpdatesFolderSettings);
-    connect_menu(ui->action_Game_Covers, [this] { OfferCoverSetup(true); });
-    {
-        auto* battery = new QMenu(tr("Battery Saver on Handhelds"), this);
-        auto* choices = new QActionGroup(this);
-        const std::array<std::pair<const char*, QString>, 3> modes{{
-            {"off", tr("Off")},
-            {"", tr("Balanced: no frame generation, one resolution step lower")},
-            {"30", tr("Longest battery: Balanced and 30 FPS")},
-        }};
-        for (const auto& mode : modes) {
-            const char* const value = mode.first;
-            auto* action = battery->addAction(mode.second);
-            action->setCheckable(true);
-            action->setChecked(config->ArnixValue("battery_mode") == value);
-            choices->addAction(action);
-            connect(action, &QAction::triggered, this, [this, value] {
-                config->SetArnixValue("battery_mode", value);
-                if (QtCommon::emu_thread != nullptr) {
-                    CheckBatteryMode();
-                }
-            });
-        }
-        ui->menu_Tools->insertMenu(ui->action_Save_Sync, battery);
-
-        // Arnix stutter report: the stutter trace (a few timers per GPU zone) runs while this is
-        // on, and its session total is shown when the game stops.
-        auto* report = new QAction(tr("Stutter Report After Each Game"), this);
-        report->setCheckable(true);
-        report->setChecked(config->ArnixValue("stutter_report") == "on");
-        if (report->isChecked()) {
-            qputenv("EDEN_NX2_STUTTER_TRACE", "1");
-        }
-        ui->menu_Tools->insertAction(ui->action_Save_Sync, report);
-        connect(report, &QAction::toggled, this, [this](bool on) {
-            config->SetArnixValue("stutter_report", on ? "on" : "");
-            if (on) {
-                qputenv("EDEN_NX2_STUTTER_TRACE", "1");
-            } else {
-                qunsetenv("EDEN_NX2_STUTTER_TRACE");
-            }
-        });
-    }
-    {
-        // Arnix tuner: on unless the player turns it off; turning it off forgets what it learnt.
-        auto* tune = new QAction(tr("Auto-Tune Resolution for Each Game"), this);
-        tune->setCheckable(true);
-        tune->setChecked(config->ArnixValue("tuner") != "off");
-        tune->setToolTip(tr("Arnix watches each game's FPS. A game that often runs slow gets a "
-                            "lower resolution next time. If that is no faster, or there is room "
-                            "to spare, the resolution goes back up to your own choice."));
-        ui->menu_Tools->insertAction(ui->action_Save_Sync, tune);
-        connect(tune, &QAction::toggled, this, [this](bool on) {
-            config->SetArnixValue("tuner", on ? "" : "off");
-            if (!on) {
-                config->SetArnixValue("tune", "");
-            }
-        });
-    }
-#ifdef HAS_RESHADE
-    connect_menu(ui->action_Look_Colour, &MainWindow::OnLookAndColour);
-#else
-    ui->action_Look_Colour->setVisible(false);
-#endif
+    SetUpArnixMenu();
     connect_menu(ui->action_Restore_Previous_Settings, &MainWindow::OnRestorePreviousSettings);
     connect(ui->menu_Help, &QMenu::aboutToShow, this, [this] {
         ui->action_Apply_Recommended_Settings->setEnabled(!emulation_running);
@@ -3585,7 +3517,6 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     AutoConfigureGamepad();
     WarnAboutPowerSaving();
     WarnAboutLowMemory();
-    SyncSave(params.program_id, true);
 
 #ifdef HAS_FLYHIGH
     // Frame generation was turned on in the settings, where nothing offers the model: offer it
@@ -3711,6 +3642,9 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         StartTuner(title_id, resolution_free && !safe_start);
         ApplyPresentMode();
         SyncShaderCache(title_id, true);
+#ifdef HAS_RESHADE
+        ArnixLook::UseOwnLook(*config, title_id);
+#endif
         QtCommon::system->HIDCore().ReloadInputDevices();
         QtCommon::system->ApplySettings();
     }
@@ -3756,6 +3690,9 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     // game startup only. If the user stops emulation and starts a new one, go back to the expected
     // behavior of asking.
     user_flag_cmd_line = false;
+
+    // Arnix: once it is known who plays, and with no other game still using its save
+    SyncSave(title_id, true);
 
     FileSys::VirtualFile prepared_romfs;
     if (loader && loader->GetFileType() == Loader::FileType::DeconstructedRomDirectory) {
@@ -4383,6 +4320,9 @@ void MainWindow::OnEmulationStopped() {
     battery_saver_frame_gen = false;
     FinishTuner();
     Settings::RestoreGlobalState(QtCommon::system->IsPoweredOn());
+#ifdef HAS_RESHADE
+    VideoCore::FxChain::Instance().LoadFromSettings(); // The game may have had its own effects
+#endif
     QtCommon::system->HIDCore().ReloadInputDevices();
     UpdateStatusButtons();
     LOG_INFO(Frontend, "Emulation cleanup completed");
@@ -6395,6 +6335,8 @@ void MainWindow::OpenGlobalConfiguration(bool profiles, bool get_started, bool b
     if (bug_reports) {
         configure_dialog.ShowBugReports();
     }
+    UpdateArnixMenu();
+    configure_dialog.AddArnixPage(*arnix_menu);
     const auto selected = game_list->SelectedGame();
     if (emulation_running) {
         configure_dialog.SetGameScope(tr("Running game"), [this] {
@@ -6608,6 +6550,9 @@ void MainWindow::OpenGlobalConfiguration(bool profiles, bool get_started, bool b
     case ConfigureDialog::FollowUp::CheckForUpdates:
     case ConfigureDialog::FollowUp::Close:
         break;
+    }
+    if (auto* action = configure_dialog.ArnixAction(); action != nullptr) {
+        QTimer::singleShot(0, action, &QAction::trigger);
     }
 }
 
@@ -6979,7 +6924,19 @@ void MainWindow::OpenPerGameConfiguration(u64 title_id, const std::string& file_
         OnApplicationChanged(title_id);
     }
 
+    // Arnix: opening the Properties read the game's settings again, without what this session had
+    // changed: put its look back, and let the battery saver look again.
+    const auto restore_session = [this, title_id] {
+        if (emulation_running && title_id != 0 && title_id == backup_title_id) {
+#ifdef HAS_RESHADE
+            ArnixLook::UseOwnLook(*config, title_id);
+#endif
+            battery_saver_active = false;
+        }
+    };
+
     if (result != QDialog::Accepted && !UISettings::values.configuration_applied) {
+        restore_session();
         // Artwork saved before a failed save of the rest stays saved after Cancel: show it.
         Settings::RestoreGlobalState(QtCommon::system->IsPoweredOn());
         if (UISettings::values.is_game_list_reload_pending.exchange(false)) {
@@ -6998,6 +6955,7 @@ void MainWindow::OpenPerGameConfiguration(u64 title_id, const std::string& file_
     // Do not cause the global config to write local settings into the config file
     const bool is_powered_on = QtCommon::system->IsPoweredOn();
     Settings::RestoreGlobalState(is_powered_on);
+    restore_session();
     QtCommon::system->HIDCore().ReloadInputDevices();
     if (UISettings::values.is_game_list_reload_pending.exchange(false)) {
         game_list->PopulateAsync(UISettings::values.game_dirs);
@@ -7465,150 +7423,15 @@ void MainWindow::OfferSixtyFpsCheat() {
                                  .arg(on.join(QStringLiteral(", "))));
 }
 
-void MainWindow::OnSaveSyncSettings() {
-    const QString current = QString::fromStdString(config->ArnixValue("sync_dir"));
-    const QString explain =
-        tr("Arnix keeps each game's save the same on this PC and on your phone through a shared "
-           "folder. On the PC, pick a folder inside Google Drive (install Google Drive for "
-           "desktop first). On the phone, pick the same folder in Arnix's settings.\n\n"
-           "Before a game starts, Arnix takes the newer save from the folder; when you stop it, "
-           "Arnix puts your save there. If both changed, Arnix asks which to keep, and the save "
-           "it replaces is always backed up first.");
-    if (!current.isEmpty()) {
-        QMessageBox box(QMessageBox::Question, tr("Save Sync"),
-                        tr("Syncing with:\n%1\n\n%2").arg(QDir::toNativeSeparators(current), explain),
-                        QMessageBox::NoButton, this);
-        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
-        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
-        box.addButton(QMessageBox::Close);
-        box.exec();
-        if (box.clickedButton() == off) {
-            config->SetArnixValue("sync_dir", {});
-            config->SaveAllValues();
-            return;
-        }
-        if (box.clickedButton() != change) {
-            return;
-        }
-    } else if (QMessageBox::information(this, tr("Save Sync"), explain,
-                                        QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok) {
-        return;
-    }
-    QString start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    for (const QString& drive : {QStringLiteral("G:/My Drive"), QStringLiteral("G:/Drive Saya")}) {
-        if (QDir(drive).exists()) {
-            start = drive;
-            break;
-        }
-    }
-    const QString folder =
-        QFileDialog::getExistingDirectory(this, tr("Shared folder for saves (in Google Drive)"), start);
-    if (folder.isEmpty()) {
-        return;
-    }
-    const QString target = QDir(folder).filePath(QStringLiteral("Arnix Sync"));
-    QDir().mkpath(target);
-    config->SetArnixValue("sync_dir", target.toStdString());
-    config->SaveAllValues();
-    // Take what the phone shared, or share this PC's settings when there is nothing yet.
-    PullSharedSettings();
-    if (!QFile::exists(target + QStringLiteral("/settings.txt"))) {
-        MarkSharedSettingsChanged();
-    }
-    QMessageBox::information(this, tr("Save Sync"),
-                             tr("Saves sync through:\n%1\n\nOn the phone, pick the same "
-                                "\"Arnix Sync\" folder in Arnix's settings.")
-                                 .arg(QDir::toNativeSeparators(target)));
-}
-
-void MainWindow::SyncSave(u64 title_id, bool starting) {
-    namespace Sync = FrontendCommon::SaveSync;
-    const std::string sync_dir = config->ArnixValue("sync_dir");
-    if (title_id == 0 || sync_dir.empty()) {
-        return;
-    }
-    const std::filesystem::path root{std::u8string(sync_dir.begin(), sync_dir.end())};
-    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
-    const auto state_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "arnix_sync";
-    const auto local = Sync::FindSaveDir(save_root, title_id);
-    const std::string local_hash = local ? Sync::HashSaveDir(*local) : std::string{};
-    const auto state = Sync::ReadLocalState(state_dir, title_id);
-    const auto remote = Sync::ReadRemoteMeta(root, title_id);
-    const std::string device = QSysInfo::machineHostName().toStdString();
-    const u64 now = static_cast<u64>(QDateTime::currentMSecsSinceEpoch());
-    const std::string stamp =
-        QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
-
-    auto action = Sync::Decide(local_hash, state, remote);
-    // Before a start only the other device's save matters; after a stop only ours does.
-    if ((starting && action == Sync::Action::Upload) ||
-        (!starting && action == Sync::Action::Download)) {
-        action = Sync::Action::None;
-    }
-    if (action == Sync::Action::Conflict) {
-        const QString theirs = QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(remote->updated_ms))
-                                   .toString(QStringLiteral("d MMM yyyy, h:mm ap"));
-        QMessageBox box(QMessageBox::Question, tr("Save Sync"),
-                        tr("This game's save changed on this PC and on %1 (saved %2) since they "
-                           "last synced.\n\nWhich save do you want to keep? The other one is "
-                           "backed up, not deleted.")
-                            .arg(QString::fromStdString(remote->device), theirs),
-                        QMessageBox::NoButton, this);
-        auto* const mine = box.addButton(tr("Keep This PC's Save"), QMessageBox::AcceptRole);
-        auto* const other = box.addButton(tr("Use %1's Save").arg(QString::fromStdString(remote->device)),
-                                          QMessageBox::AcceptRole);
-        box.addButton(tr("Decide Later"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == mine) {
-            action = Sync::Action::Upload;
-            // Keep a copy of the other device's save before it is replaced.
-            std::error_code ec;
-            const auto backup = state_dir / "backups" / fmt::format("{:016X}", title_id) /
-                                (stamp + "-" + remote->device);
-            std::filesystem::create_directories(backup, ec);
-            std::filesystem::copy(root / fmt::format("{:016X}", title_id) / "save", backup,
-                                  std::filesystem::copy_options::recursive, ec);
-        } else if (box.clickedButton() == other) {
-            action = Sync::Action::Download;
-        } else {
-            return;
-        }
-    }
-
-    std::string error;
-    std::optional<Sync::LocalState> synced;
-    if (action == Sync::Action::Upload && local) {
-        synced = Sync::Upload(*local, root, title_id, device, now, error);
-    } else if (action == Sync::Action::Download) {
-        const auto target = local ? local : Sync::NewSaveDir(save_root, title_id);
-        if (!target) {
-            error = "no profile has saved a game on this PC yet; start any game once";
-        } else {
-            synced = Sync::Download(root, title_id, *target, state_dir / "backups", stamp, error);
-            if (synced) {
-                statusBar()->showMessage(tr("Took the newer save from %1.")
-                                             .arg(QString::fromStdString(remote->device)),
-                                         8000);
-            }
-        }
-    } else if (action == Sync::Action::None && !local_hash.empty() && remote &&
-               remote->hash == local_hash) {
-        synced = Sync::LocalState{local_hash, remote->updated_ms};
-    }
-    if (synced) {
-        Sync::WriteLocalState(state_dir, title_id, *synced);
-        LOG_INFO(Frontend, "Save sync for {:016X}: {}", title_id,
-                 action == Sync::Action::Upload     ? "uploaded"
-                 : action == Sync::Action::Download ? "downloaded"
-                                                    : "in sync");
-    } else if (!error.empty()) {
-        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, error);
-        QMessageBox::warning(this, tr("Save Sync"),
-                             tr("The save could not be synced: %1").arg(QString::fromStdString(error)));
-    }
-}
-
 #ifdef HAS_RESHADE
+void MainWindow::KeepGameEffects() {
+    // Arnix: a game with a look of its own keeps the effects chosen while it runs, too.
+    if (emulation_running && ArnixLook::HasOwnLook(*config, backup_title_id) &&
+        !Settings::values.post_shader_enabled.UsingGlobal()) {
+        ArnixLook::SaveOwnLook(*config, backup_title_id);
+    }
+}
+
 void MainWindow::OnLookAndColour() {
     const u64 title_id = emulation_running ? backup_title_id : 0;
     ArnixLook::LookDialog dialog(*config, title_id, current_game_title, this);
@@ -7800,30 +7623,25 @@ void MainWindow::ApplyPresentMode() {
 }
 
 void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
-    // Arnix: the game's shader cache travels through the Save Sync folder to other PCs with the
-    // same graphics card, so they skip building what this one already built. Each side only ever
-    // gains records. The format version is part of the path: an older build's cache can't get in
-    // the way of a newer one's.
+    // Arnix: the game's shader cache travels through the Save Sync folder to the player's other
+    // PCs, so they skip building what this one already built. The records hold the game's own
+    // programs and pipeline states; at boot the renderer leaves out the states this graphics card
+    // can't do, so any card can take any other's. Each side only ever gains records. The format
+    // version is part of the path: an older build's cache can't get in the way of a newer one's.
     namespace V2 = VideoCommon::ShaderCacheV2;
+    namespace fs = std::filesystem;
     const std::string sync_dir = config->ArnixValue("sync_dir");
-    const u32 device = Settings::values.vulkan_device.GetValue(true);
-    if (title_id == 0 || sync_dir.empty() || device >= vk_device_records.size() ||
-        config->ArnixValue("shader_share") == "off") {
+    if (title_id == 0 || sync_dir.empty() || config->ArnixValue("shader_share") == "off") {
         return;
     }
-    std::string gpu;
-    for (const char ch : vk_device_records[device].name) {
-        gpu += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_';
-    }
-    namespace fs = std::filesystem;
-    const fs::path remote = fs::path{std::u8string(sync_dir.begin(), sync_dir.end())} /
-                            "Arnix Sync" / "shaders" / fmt::format("v{}", V2::FormatVersion) /
-                            gpu / fmt::format("{:016X}.bin", title_id);
+    const fs::path root{std::u8string(sync_dir.begin(), sync_dir.end())};
+    const std::string version = fmt::format("v{}", V2::FormatVersion);
+    const std::string name = fmt::format("{:016X}.bin", title_id);
+    const fs::path remote = root / "shaders" / version / name;
     const fs::path local = Common::FS::GetEdenPath(Common::FS::EdenPath::ShaderDir) /
                            fmt::format("{:016x}", title_id) / V2::FileName;
-    const auto share = [title_id, remote, local, starting] {
-        const auto result = starting ? V2::AddMissingRecords(local, remote)
-                                     : V2::AddMissingRecords(remote, local);
+    const auto share = [title_id, starting](const fs::path& to, const fs::path& from) {
+        const auto result = V2::AddMissingRecords(to, from);
         if (result.added != 0) {
             LOG_INFO(Frontend, "Arnix: {} shader records for {:016X} {} the sync folder",
                      result.added, title_id, starting ? "from" : "sent to");
@@ -7835,27 +7653,43 @@ void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
     };
     if (!starting) {
         // The game is over: nobody should wait for a cloud folder or a network share.
-        void(QtConcurrent::run(share));
+        void(QtConcurrent::run([share, remote, local] { (void)share(remote, local); }));
         return;
     }
-    // The same file as last time holds nothing new; reading it again would only delay the boot.
+    std::vector<fs::path> sources{remote};
     std::error_code ec;
-    const auto written = fs::last_write_time(remote, ec);
-    if (ec) {
-        return;
+    // Builds up to 55 kept one file per graphics card, a folder deeper.
+    for (const auto& gpu :
+         fs::directory_iterator{root / "Arnix Sync" / "shaders" / version, ec}) {
+        sources.push_back(gpu.path() / name);
+    }
+    // The same files as last time hold nothing new; reading them again would only delay the boot.
+    std::string stamp;
+    for (const auto& source : sources) {
+        const auto written = fs::last_write_time(source, ec);
+        if (!ec) {
+            stamp += fmt::format("{}_{} ", fs::file_size(source, ec),
+                                 written.time_since_epoch().count());
+        }
     }
     const std::string seen_key = fmt::format("shaders_seen_{:016X}", title_id);
-    const std::string stamp = fmt::format("{}_{}", fs::file_size(remote, ec),
-                                          written.time_since_epoch().count());
-    if (config->ArnixValue(seen_key) == stamp) {
+    if (stamp.empty() || config->ArnixValue(seen_key) == stamp) {
         return;
     }
-    const auto result = share();
-    if (result.added != 0) {
-        statusBar()->showMessage(
-            tr("Shaders built on another PC were brought in: less stutter this time."), 8000);
+    std::size_t added = 0;
+    bool complete = true;
+    for (const auto& source : sources) {
+        if (fs::exists(source, ec)) {
+            const auto result = share(local, source);
+            added += result.added;
+            complete &= result.status == V2::WriteResult::Written;
+        }
     }
-    if (result.status == V2::WriteResult::Written) {
+    if (added != 0) {
+        ShowArnixMessage(
+            tr("Shaders built on another PC were brought in: less stutter this time."));
+    }
+    if (complete) {
         config->SetArnixValue(seen_key, stamp);
     }
 }
@@ -7909,10 +7743,9 @@ void MainWindow::CheckBatteryMode() {
     }
     battery_saver_active = wanted;
     LOG_INFO(Frontend, "Arnix battery saver {}", wanted ? "on" : "off");
-    statusBar()->showMessage(!wanted            ? tr("Battery saver off")
-                             : battery_saver_fps ? tr("On battery: saving power at 30 FPS")
-                                                 : tr("On battery: saving power"),
-                             8000);
+    ShowArnixMessage(!wanted             ? tr("Battery saver off")
+                     : battery_saver_fps ? tr("On battery: saving power at 30 FPS")
+                                         : tr("On battery: saving power"));
 }
 
 void MainWindow::ShowStutterReport(u64 title_id) {
@@ -8101,9 +7934,17 @@ void MainWindow::FinishTuner() {
     }
     if (!outcome.note.empty()) {
         LOG_INFO(Frontend, "Arnix tuner {:016X}: {}", title_id, outcome.note);
-        statusBar()->showMessage(tr("Arnix tuned this game for next time: %1")
-                                     .arg(QString::fromStdString(outcome.note)),
-                                 10000);
+        const QString next = QLatin1String(Tuner::ResolutionName(outcome.resolution));
+        const QString now = QLatin1String(Tuner::ResolutionName(tuner_resolution));
+        ShowArnixMessage(
+            outcome.change == Tuner::Change::Lower
+                ? tr("This game often ran slow. Next time it uses %1 resolution instead of %2.")
+                      .arg(next, now)
+            : outcome.change == Tuner::Change::Higher
+                ? tr("This game has room to spare. Next time it uses %1 resolution instead of %2.")
+                      .arg(next, now)
+                : tr("%2 resolution did not make this game faster. Next time it is back at %1.")
+                      .arg(next, now));
     }
 }
 
@@ -8295,9 +8136,8 @@ void MainWindow::AutoInstallUpdates(bool report) {
             }
             QMessageBox::information(this, tr("Updates & DLC Folder"), text);
         } else if (installed > 0) {
-            statusBar()->showMessage(
-                tr("Installed %n update or DLC file(s) from the updates folder.", "", installed),
-                8000);
+            ShowArnixMessage(
+                tr("Installed %n update or DLC file(s) from the updates folder.", "", installed));
         }
     });
     watcher->setFuture(QtConcurrent::run([pending] {
@@ -8427,97 +8267,6 @@ void MainWindow::OfferCoverSetup(bool asked) {
     config->SaveAllValues();
     MarkSharedSettingsChanged();
     game_list->QueueArtworkLookups();
-}
-
-void MainWindow::OnUpdateChannel() {
-#ifdef ENABLE_UPDATE_CHECKER
-    ResolveUpdateChannel();
-    const bool test = SelectedUpdateChannel() == UpdateChecker::Channel::Nightly;
-    QMessageBox box(QMessageBox::Question, tr("Update Channel"),
-                    tr("Current channel: %1\n\nStable: only builds that were tested on a real PC "
-                       "before release.\nTest: every new build, including weekly Arnix updates "
-                       "that are not tested yet.")
-                        .arg(test ? tr("Test") : tr("Stable")),
-                    QMessageBox::NoButton, this);
-    auto* const stable = box.addButton(tr("Stable"), QMessageBox::AcceptRole);
-    auto* const testing = box.addButton(tr("Test"), QMessageBox::AcceptRole);
-    box.addButton(QMessageBox::Cancel);
-    box.setDefaultButton(test ? testing : stable);
-    box.exec();
-    if (box.clickedButton() != stable && box.clickedButton() != testing) {
-        return;
-    }
-    UISettings::values.update_channel = box.clickedButton() == testing
-                                            ? Settings::UpdateChannel::Nightly
-                                            : Settings::UpdateChannel::Stable;
-    config->SaveAllValues();
-    CheckForUpdates(true);
-#endif
-}
-
-void MainWindow::OnSaveBackupSettings() {
-    const QString current = QString::fromStdString(config->ArnixValue("save_backup_dir"));
-    if (!current.isEmpty()) {
-        QMessageBox box(QMessageBox::Question, tr("Automatic Save Backup"),
-                        tr("Saves are backed up to:\n%1\n\nArnix copies a game's saves there "
-                           "each time you stop it and keeps the newest 10 copies per game.")
-                            .arg(QDir::toNativeSeparators(current)),
-                        QMessageBox::NoButton, this);
-        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
-        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
-        box.addButton(QMessageBox::Close);
-        box.exec();
-        if (box.clickedButton() == off) {
-            config->SetArnixValue("save_backup_dir", {});
-            config->SaveAllValues();
-            return;
-        }
-        if (box.clickedButton() != change) {
-            return;
-        }
-    }
-    // Google Drive for desktop syncs "My Drive" as a drive letter; start there when it exists.
-    QString start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    for (const QString& drive : {QStringLiteral("G:/My Drive"), QStringLiteral("G:/Drive Saya")}) {
-        if (QDir(drive).exists()) {
-            start = drive;
-            break;
-        }
-    }
-    const QString folder = QFileDialog::getExistingDirectory(
-        this, tr("Folder for save backups (a Google Drive folder keeps them online)"), start);
-    if (folder.isEmpty()) {
-        return;
-    }
-    const QString target = QDir(folder).filePath(QStringLiteral("Arnix Save Backups"));
-    config->SetArnixValue("save_backup_dir", target.toStdString());
-    config->SaveAllValues();
-    QMessageBox::information(this, tr("Automatic Save Backup"),
-                             tr("Saves will be backed up to:\n%1\n\nEach time you stop a game, "
-                                "Arnix copies its saves there and keeps the newest 10 copies.")
-                                 .arg(QDir::toNativeSeparators(target)));
-}
-
-void MainWindow::BackUpSavesOf(u64 title_id, const QString& title) {
-    const std::string backup_dir = config->ArnixValue("save_backup_dir");
-    if (backup_dir.empty()) {
-        return;
-    }
-    const auto save_root = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir) / "user" / "save";
-    const std::string stamp =
-        QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
-    // Copying runs off the UI thread; the saves are closed once emulation has stopped.
-    (void)QtConcurrent::run([save_root, title_id, name = title.toStdString(),
-                             root = std::filesystem::path{Common::FS::ToU8String(backup_dir)},
-                             stamp] {
-        const auto result = FrontendCommon::BackUpSaves(save_root, title_id, name, root, stamp);
-        if (!result.error.empty()) {
-            LOG_ERROR(Frontend, "Save backup for {:016X} failed: {}", title_id, result.error);
-        } else if (!result.snapshot.empty()) {
-            LOG_INFO(Frontend, "Backed up {} save files of {:016X} to {}", result.files, title_id,
-                     Common::FS::PathToUTF8String(result.snapshot));
-        }
-    });
 }
 
 // Arnix: a laptop on battery or in battery saver runs the CPU far slower, which costs more
@@ -8704,10 +8453,8 @@ void MainWindow::AutoConfigureGamepad() {
         config->SetArnixValue("gamepad_mapped", id);
         config->SaveAllValues();
         LOG_INFO(Frontend, "Mapped {} to player 1", device.Get("display", "a gamepad"));
-        statusBar()->showMessage(
-            tr("%1 is set up for player 1.")
-                .arg(QString::fromStdString(device.Get("display", "Gamepad"))),
-            8000);
+        ShowArnixMessage(tr("%1 is set up for player 1.")
+                             .arg(QString::fromStdString(device.Get("display", "Gamepad"))));
         return;
     }
 }
@@ -9068,6 +8815,7 @@ void MainWindow::OnPostProcessingShaders() {
         connect(post_processing_dialog, &QDialog::finished, post_processing_dialog, [this]() {
             post_processing_dialog->deleteLater();
             post_processing_dialog = nullptr;
+            KeepGameEffects();
             UpdatePostShaderText();
         });
     }

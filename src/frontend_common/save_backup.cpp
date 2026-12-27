@@ -8,6 +8,7 @@
 #include <fmt/format.h>
 
 #include "frontend_common/save_backup.h"
+#include "frontend_common/save_restore.h"
 
 namespace FrontendCommon {
 
@@ -50,6 +51,10 @@ SaveBackupResult BackUpSaves(const fs::path& save_root, u64 title_id, const std:
         if (ec) {
             break;
         }
+        if (it.depth() == 0 && it->path().filename() == fs::path("cache")) {
+            it.disable_recursion_pending(); // The game builds it again
+            continue;
+        }
         if (it->is_directory() && Upper(it->path().filename().string()) == id) {
             sources.push_back(it->path());
             it.disable_recursion_pending();
@@ -67,7 +72,8 @@ SaveBackupResult BackUpSaves(const fs::path& save_root, u64 title_id, const std:
         fs::copy(source, target, fs::copy_options::recursive | fs::copy_options::overwrite_existing,
                  ec);
         if (ec) {
-            result.error = fmt::format("{}: {}", source.string(), ec.message());
+            result.error = ec.message();
+            fs::remove_all(snapshot, ec); // Half a backup must not push out a whole one
             return result;
         }
     }
@@ -77,18 +83,7 @@ SaveBackupResult BackUpSaves(const fs::path& save_root, u64 title_id, const std:
     }
     result.snapshot = snapshot;
 
-    // Stamps sort by time (yyyyMMdd-HHmmss), so the oldest come first.
-    std::vector<fs::path> snapshots;
-    for (const auto& entry : fs::directory_iterator(game_dir, ec)) {
-        if (entry.is_directory()) {
-            snapshots.push_back(entry.path());
-        }
-    }
-    std::ranges::sort(snapshots);
-    while (snapshots.size() > keep) {
-        fs::remove_all(snapshots.front(), ec);
-        snapshots.erase(snapshots.begin());
-    }
+    SaveBackups::Prune(game_dir, keep); // Stamps sort by time (yyyyMMdd-HHmmss)
     return result;
 }
 

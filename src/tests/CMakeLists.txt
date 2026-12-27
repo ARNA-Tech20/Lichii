@@ -203,6 +203,7 @@ add_executable(tests
     core/nx_archive.cpp
     frontend_common/mod_import.cpp
     frontend_common/save_backup.cpp
+    frontend_common/save_restore.cpp
     frontend_common/save_sync.cpp
     frontend_common/game_tuner.cpp
     frontend_common/mod_manager.cpp

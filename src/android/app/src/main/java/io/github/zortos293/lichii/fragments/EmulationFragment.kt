@@ -1193,6 +1193,16 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         NativePostProcessing.persist()
     }
 
+    /** Arnix: puts back what NativePostProcessing.arnixEffects gave, as the game's own or not. */
+    private fun restorePostProcessing(effects: String) = withPerGameConfig(true) {
+        NativePostProcessing.arnixRestoreEffects(effects)
+        if (NativeConfig.isPerGameConfigLoaded()) {
+            NativeConfig.savePerGameConfig()
+        } else {
+            NativeConfig.saveGlobalConfig()
+        }
+    }
+
     private fun addQuickSettings() {
         binding.quickSettingsSheet.apply {
             val container = binding.panoramaPlayQuick.quickSettingsContainer
@@ -1331,6 +1341,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                             game?.programIdHex,
                             game?.title ?: "",
                             { action -> editPostProcessing(action) },
+                            { effects -> restorePostProcessing(effects) },
                             { addQuickSettings() }
                         )
                     }

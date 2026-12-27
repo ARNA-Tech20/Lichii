@@ -162,6 +162,8 @@ public slots:
     void UpdatePlayTime(u64 program_id);
     /// Shows a new name for every library entry of the program, without a rescan.
     void SetGameTitle(u64 program_id, const QString& title);
+    /// The title the library shows, empty for a game that isn't in it
+    QString GameTitle(u64 program_id) const;
     /// The user saved or removed the program's custom artwork: a lookup still running for it
     /// does not replace that choice.
     void OnCustomArtworkChanged(u64 program_id);
@@ -241,7 +243,6 @@ private:
     void StartArtworkLookups();
     /// Shows the program's custom artwork in every library entry of it, without a rescan.
     void ShowCustomArtwork(u64 program_id);
-    QString GameTitle(u64 program_id) const;
 
     std::shared_ptr<FileSys::VfsFilesystem> vfs;
     FileSys::ManualContentProvider* provider;

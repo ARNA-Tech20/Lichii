@@ -15,10 +15,12 @@ Arnix is a personal fork of [Lichii](https://github.com/zortos293/Lichii) by zor
 It keeps Lichii's emulator core and adds:
 
 - **Its own look**: new Arnix logo and a teal and amber colour palette across the interface.
-- **Optimize for Low-End PC** (Help menu): applies the recommended settings, renders at 0.75x with FSR upscaling and turns off anti-aliasing. Undo it with *Help > Restore My Previous Settings*.
+- **An Arnix page** in Settings (also *Tools > Arnix*) with everything below, in English and Malay.
+- **Optimize for Low-End PC**: applies the recommended settings, renders at 0.75x with FSR upscaling and turns off anti-aliasing. Undo it with *Help > Restore My Previous Settings*.
 - **Auto-tune**: learns a resolution for each game from its FPS, on PC and Android, and only keeps a lower one when it helped.
-- **Save Sync**: saves, settings and shader caches travel between PCs and phones through a folder you choose (Google Drive, OneDrive, a network share).
-- **Looks**: one-click Fast, Balanced, Beautiful and Cartoon looks, and colours for each game.
+- **Save Sync**: saves, settings and shader caches travel between PCs and phones through a folder that a cloud or sync app shares (Google Drive for desktop, OneDrive, Syncthing, a network share). On a phone, let a sync app keep an ordinary folder the same: Google Drive does not offer its folders to other apps.
+- **Restore a Save**: goes back to a save that Save Sync replaced or the automatic backup kept.
+- **Looks**: one-click Fast, Balanced, Beautiful and Cartoon looks and colours, for each game or all of them.
 - **For handhelds**: battery saver, a safe start after a crash, and a stutter report that names the cause.
 - **Updates & DLC folder**: installs the updates and DLC you dumped yourself.
 - **Updates from this fork**: the built-in update checker reads this repository's releases, on a Stable or a Test channel.

@@ -59,6 +59,7 @@
 #include "frontend_common/update_checker.h"
 #endif
 
+class ArnixToast;
 class QNetworkAccessManager;
 class QtConfig;
 class EmuThread;
@@ -461,7 +462,6 @@ private slots:
     void OnAutoOptimizeForThisPc();
     void OnInstallModPacks();
     void OnSaveBackupSettings();
-    void OnUpdateChannel();
     void OnUpdatesFolderSettings();
     /// Arnix: settings known to suit a game on this hardware, for this session only.
     void ApplyGameProfile(u64 title_id);
@@ -478,19 +478,27 @@ private slots:
     void WatchUpdatesFolder();
     /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
     void AutoInstallUpdates(bool report);
-    /// Arnix: asks for a SteamGridDB key once, or whenever asked from the Tools menu.
+    /// Arnix: asks for a SteamGridDB key once, or whenever asked from the Arnix menu.
     void OfferCoverSetup(bool asked);
     void PullSharedSettings();
     /// Arnix: stamps the shared settings now and writes them to the Save Sync folder.
     void MarkSharedSettingsChanged();
 #ifdef HAS_RESHADE
     void OnLookAndColour();
+    void KeepGameEffects();
 #endif
     void OnSaveSyncSettings();
-    /// Arnix: brings the game's save in line with the shared (Google Drive) folder. `starting`
-    /// is true before the game boots, false after it stopped.
+    /// Arnix: brings the game's save in line with the Save Sync folder. `starting` is true before
+    /// the game boots, false after it stopped.
     void SyncSave(u64 title_id, bool starting);
     void BackUpSavesOf(u64 title_id, const QString& title);
+    /// Arnix: puts back a save that Save Sync or the automatic backup kept.
+    void OnRestoreSave();
+    /// Arnix: fills the Arnix menu, which Settings shows as a page too.
+    void SetUpArnixMenu();
+    void UpdateArnixMenu();
+    /// Arnix: a message that shows in the library, in fullscreen and in Big Picture alike.
+    void ShowArnixMessage(const QString& text);
     void WarnAboutPowerSaving();
     void WarnAboutLowMemory();
     void RememberRecentGame(u64 title_id, const QString& path);
@@ -827,6 +835,10 @@ private:
     u64 booted_program_id{};
     /// Arnix: the game whose saves are backed up when emulation stops.
     u64 backup_title_id{};
+    /// Arnix: who plays it, as its save folders are named (see SaveSync::Profile).
+    std::pair<std::string, std::string> played_profile;
+    ArnixToast* arnix_toast = nullptr;
+    QMenu* arnix_menu = nullptr;
     QMenu* look_menu = nullptr; ///< Arnix: the in-game Look choices
     bool power_warning_shown = false;
     bool low_memory_warning_shown = false;

@@ -42,10 +42,12 @@ class ConfigureWeb;
 
 class HotkeyRegistry;
 class QAbstractButton;
+class QAction;
 class QCheckBox;
 class QColor;
 class QComboBox;
 class QLabel;
+class QMenu;
 class QSlider;
 class QtConfig;
 class QVBoxLayout;
@@ -92,6 +94,8 @@ public:
     /// Runs the Get Started wizard; returns true if the user asked to map Player 1's buttons.
     bool RunGetStarted(QWidget* wizard_parent = nullptr);
     void SetGameScope(const QString& title, std::function<void()> open);
+    /// Arnix: a page with what is in the Arnix menu.
+    void AddArnixPage(const QMenu& menu);
 
     /// Drop the controller edits that were not applied; the Controls tab changes them live.
     void RestoreInputConfiguration();
@@ -105,6 +109,10 @@ public:
     };
     FollowUp NextAction() const {
         return follow_up;
+    }
+    /// Arnix: the entry of its page to trigger once Settings is closed, or none
+    QAction* ArnixAction() const {
+        return arnix_action;
     }
 
 private slots:
@@ -245,4 +253,5 @@ private:
     QLabel* folder_summary = nullptr;
     bool game_dirs_changed = false;
     FollowUp follow_up = FollowUp::Close;
+    QAction* arnix_action = nullptr;
 };

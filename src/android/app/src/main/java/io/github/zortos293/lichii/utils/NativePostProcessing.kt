@@ -82,6 +82,12 @@ object NativePostProcessing {
     /** Arnix: colour after the effects (not stored in settings); neutral values remove it. */
     external fun setArnixColour(brightness: Float, contrast: Float, saturation: Float, gamma: Float)
 
+    /** Arnix: the effects as they are now, for [arnixRestoreEffects]. */
+    external fun arnixEffects(): String
+
+    /** Arnix: puts them back, whether they were the game's own or the ones for all games. */
+    external fun arnixRestoreEffects(effects: String)
+
     data class Uniform(
         val name: String,
         val label: String,

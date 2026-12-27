@@ -7,20 +7,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.documentfile.provider.DocumentFile
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.zortos293.lichii.NativeLibrary
 import io.github.zortos293.lichii.R
 import java.io.File
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 
 /**
- * Arnix: keeps a game's save the same on this phone and on the PC through the "Arnix Sync"
- * folder in Google Drive, picked with the Android folder picker (no Google account sign-in in
+ * Arnix: keeps a game's save the same on this phone and on the PC through an "Arnix Sync" folder
+ * that a cloud or sync app shares, picked with the Android folder picker (no account sign-in in
  * the app). The game's part of the folder is copied into a local mirror, the native side decides
  * and changes the mirror and the save, and an upload is copied back with meta.txt written last.
+ * Only when all of that arrived does the native side record the save as synced.
  */
 object ArnixSaveSync {
     private const val PREFS = "arnix_save_sync"
@@ -57,78 +59,113 @@ object ArnixSaveSync {
         val titleId = programId.toULongOrNull()?.takeIf { it != 0UL } ?: return
         val name = "%016X".format(titleId.toLong())
         try {
-            val shared = sharedFolder(context, tree) ?: return
+            val shared = sharedFolder(context, tree)
             val mirror = File(context.filesDir, "arnix_sync_mirror")
-            val mirrorGame = File(mirror, name)
-            mirrorGame.deleteRecursively()
-            shared.findFile(name)?.let { copyIn(context, it, mirrorGame) }
+            mirror.deleteRecursively()
+            mirror.mkdirs()
+            // The game's save for the profile, and the one for the whole console if it has one
+            for (folder in listOf(name, "$name-device")) {
+                shared.folder(folder)?.copyTo(File(mirror, folder))
+            }
 
-            var reply = NativeLibrary.arnixSyncSave(mirror.path, programId, starting, 0).split("|", limit = 4)
-            if (reply[0] == "3") {
+            var reply = Reply.of(NativeLibrary.arnixSyncSave(mirror.path, programId, starting, 0))
+            if (reply.code == 3) {
                 // Both saves changed: only the player can choose. Without a screen to ask on, keep
                 // both as they are and ask next time.
-                val choice = if (activity == null) 0 else askConflict(activity, reply[1], reply[2].toLongOrNull() ?: 0L)
+                val choice = if (activity == null) 0 else askConflict(activity, reply.device, reply.updated)
                 if (choice == 0) return
-                reply = NativeLibrary.arnixSyncSave(mirror.path, programId, starting, choice)
-                    .split("|", limit = 4)
+                reply = Reply.of(NativeLibrary.arnixSyncSave(mirror.path, programId, starting, choice))
             }
-            when (reply[0]) {
-                "1" -> copyOut(context, mirrorGame, shared, name)
-                "2" -> toast(context, context.getString(R.string.arnix_sync_took_newer, reply[1]))
-                "-1" -> toast(context, context.getString(R.string.arnix_sync_failed, reply[3]))
+            if (reply.uploaded.isNotEmpty()) {
+                for (folder in reply.uploaded) {
+                    copyOut(File(mirror, folder), shared.folderOrNew(folder))
+                }
+                NativeLibrary.arnixSyncCommit()
+            }
+            when (reply.code) {
+                2 -> toast(context, context.getString(R.string.arnix_sync_took_newer, reply.device))
+                4 -> if (starting) {
+                    toast(
+                        context,
+                        context.getString(R.string.arnix_sync_other_profile, reply.device, reply.message)
+                    )
+                }
+                -1 -> toast(context, context.getString(R.string.arnix_sync_failed, explain(context, reply.message)))
             }
         } catch (e: Exception) {
             Log.error("[ArnixSaveSync] ${e.message}")
-            toast(context, context.getString(R.string.arnix_sync_failed, e.message ?: ""))
+            toast(context, context.getString(R.string.arnix_sync_failed, explain(context, e.message ?: "")))
+        }
+    }
+
+    /** The common reasons in the player's language; others as they are. */
+    private fun explain(context: Context, error: String): String = when {
+        error.startsWith("the shared save is incomplete") -> R.string.arnix_sync_error_incomplete
+        error == "this device's save could not be read" -> R.string.arnix_sync_error_unreadable
+        error == "the shared folder can't be opened" -> R.string.arnix_sync_error_folder
+        error == "the shared folder takes too long to answer" -> R.string.arnix_sync_error_slow
+        else -> null
+    }?.let(context::getString) ?: error
+
+    /** What NativeLibrary.arnixSyncSave answers. */
+    private class Reply(
+        val code: Int,
+        val device: String,
+        val updated: Long,
+        val uploaded: List<String>,
+        val message: String
+    ) {
+        companion object {
+            fun of(text: String): Reply {
+                val parts = text.split("|", limit = 5)
+                return Reply(
+                    parts[0].toInt(),
+                    parts[1],
+                    parts[2].toLongOrNull() ?: 0L,
+                    parts[3].split(',').filter { it.isNotEmpty() },
+                    parts[4]
+                )
+            }
         }
     }
 
     /** The picked folder itself when it is "Arnix Sync", else an "Arnix Sync" folder inside it. */
-    internal fun sharedFolder(context: Context, tree: Uri): DocumentFile? {
-        val root = DocumentFile.fromTreeUri(context, tree) ?: return null
-        if (root.name == FOLDER_NAME) return root
-        return root.findFile(FOLDER_NAME) ?: root.createDirectory(FOLDER_NAME)
+    internal fun sharedFolder(context: Context, tree: Uri): ArnixFolder {
+        val root = ArnixFolder.of(context, tree)
+        return if (root.name == FOLDER_NAME) root else root.folderOrNew(FOLDER_NAME)
     }
 
-    private fun copyIn(context: Context, from: DocumentFile, to: File) {
-        if (from.isDirectory) {
-            to.mkdirs()
-            from.listFiles().forEach { child -> copyIn(context, child, File(to, child.name ?: return@forEach)) }
-        } else {
-            to.parentFile?.mkdirs()
-            context.contentResolver.openInputStream(from.uri)?.use { input ->
-                to.outputStream().use { input.copyTo(it) }
-            }
-        }
-    }
-
-    private fun copyOut(context: Context, mirrorGame: File, shared: DocumentFile, name: String) {
-        val game = shared.findFile(name) ?: shared.createDirectory(name) ?: return
+    private fun copyOut(mirrorGame: File, game: ArnixFolder) {
         // meta.txt goes first and comes back last, so the PC never pairs it with half a save.
-        game.findFile("meta.txt")?.delete()
-        game.findFile("save")?.delete()
-        val save = game.createDirectory("save") ?: return
-        copyTree(context, File(mirrorGame, "save"), save)
-        val meta = game.createFile("text/plain", "meta.txt") ?: return
-        context.contentResolver.openOutputStream(meta.uri, "wt")?.use { out ->
-            File(mirrorGame, "meta.txt").inputStream().use { it.copyTo(out) }
-        }
-        // Some providers append an extension; keep the exact name the PC reads.
-        if (meta.name != "meta.txt") meta.renameTo("meta.txt")
+        game.delete("meta.txt")
+        game.delete("save")
+        game.folderOrNew("save").copyFrom(File(mirrorGame, "save"))
+        game.write("meta.txt", File(mirrorGame, "meta.txt").readBytes())
     }
 
-    private fun copyTree(context: Context, from: File, to: DocumentFile) {
-        from.listFiles()?.forEach { child ->
-            if (child.isDirectory) {
-                to.createDirectory(child.name)?.let { copyTree(context, child, it) }
-            } else {
-                val file = to.createFile("application/octet-stream", child.name) ?: return@forEach
-                if (file.name != child.name) file.renameTo(child.name)
-                context.contentResolver.openOutputStream(file.uri, "wt")?.use { out ->
-                    child.inputStream().use { it.copyTo(out) }
-                }
+    /** A save that Save Sync replaced and kept on this phone. */
+    class Backup(val titleIdHex: String, private val stamp: String, val path: String) {
+        /** When, and which device's save it was where that is known. */
+        fun describe(context: Context): String {
+            val parsed = runCatching {
+                SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).parse(stamp.take(15))
+            }.getOrNull()
+            // Older builds named backups after the time in milliseconds.
+            val date = parsed ?: stamp.substringBefore('-').toLongOrNull()?.let(::Date) ?: return stamp
+            val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(date)
+            val note = if (parsed != null) stamp.drop(16) else stamp.substringAfter('-', "")
+            return when (note) {
+                "" -> time
+                "before-restore" -> context.getString(R.string.arnix_restore_before, time)
+                else -> context.getString(R.string.arnix_restore_from, time, note)
             }
         }
+    }
+
+    /** Every kept save, the newest of a game first. */
+    fun backups(): List<Backup> = NativeLibrary.arnixListSaveBackups().mapNotNull { line ->
+        val parts = line.split("|", limit = 3)
+        if (parts.size == 3) Backup(parts[0], parts[1], parts[2]) else null
     }
 
     /** Blocks the emulation thread until the user picks: 1 keep this phone's, 2 take theirs. */

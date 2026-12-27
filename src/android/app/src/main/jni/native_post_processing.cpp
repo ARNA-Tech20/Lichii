@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <fmt/format.h>
 #include <jni.h>
 #include <nlohmann/json.hpp>
 
@@ -228,6 +229,44 @@ void Java_io_github_zortos293_lichii_utils_NativePostProcessing_reload(JNIEnv* e
         VideoCore::UseGlobalFxSettings();
     }
     VideoCore::FxChain::Instance().LoadFromSettings();
+#endif
+}
+
+// Arnix: the effects as they are, "<the game's own>=<on>=<preset>=<chain>", to put back when the
+// player cancels. Preset names have no '=' in them.
+jstring Java_io_github_zortos293_lichii_utils_NativePostProcessing_arnixEffects(JNIEnv* env,
+                                                                                jobject obj) {
+#ifdef HAS_RESHADE
+    return Common::Android::ToJString(
+        env, fmt::format("{}={}={}={}",
+                         Settings::values.post_shader_enabled.UsingGlobal() ? 0 : 1,
+                         Settings::values.post_shader_enabled.GetValue() ? 1 : 0,
+                         VideoCore::GetActiveFxPreset(),
+                         VideoCore::SerializeFxChain(VideoCore::FxChain::Instance().Entries())));
+#else
+    return Common::Android::ToJString(env, "");
+#endif
+}
+
+void Java_io_github_zortos293_lichii_utils_NativePostProcessing_arnixRestoreEffects(
+    JNIEnv* env, jobject obj, jstring j_effects) {
+#ifdef HAS_RESHADE
+    const std::string effects = Common::Android::GetJString(env, j_effects);
+    const auto preset_at = effects.find('=', 2);
+    const auto chain_at =
+        preset_at == std::string::npos ? preset_at : effects.find('=', preset_at + 1);
+    if (chain_at == std::string::npos) {
+        return;
+    }
+    if (effects.starts_with('1')) {
+        VideoCore::UsePerGameFxSettings();
+    } else {
+        VideoCore::UseGlobalFxSettings();
+    }
+    Settings::values.post_shader_chain.SetValue(effects.substr(chain_at + 1));
+    VideoCore::FxChain::Instance().LoadFromSettings();
+    VideoCore::SetActiveFxPreset(effects.substr(preset_at + 1, chain_at - preset_at - 1));
+    Settings::values.post_shader_enabled.SetValue(effects[2] == '1');
 #endif
 }
 

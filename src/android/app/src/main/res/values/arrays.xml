@@ -442,6 +442,7 @@
         <item>@string/app_language_hebrew</item>
         <item>@string/app_language_serbian</item>
         <item>@string/app_language_thai</item>
+        <item>@string/app_language_malay</item>
     </string-array>
     <integer-array name="appLanguageValues">
         <item>0</item>
@@ -470,6 +471,7 @@
         <item>23</item>
         <item>24</item>
         <item>25</item>
+        <item>26</item>
     </integer-array>
 
     <string-array name="outputEngineEntries">

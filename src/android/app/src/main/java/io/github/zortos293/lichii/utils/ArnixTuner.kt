@@ -45,18 +45,22 @@ object ArnixTuner {
         if (context == null || result.isEmpty() || !isEnabled(context) || programId.isEmpty()) {
             return
         }
-        val state = result.substringBefore('|')
-        val note = result.substringAfter('|', "")
+        // "<state>|<change>|<resolution>|<before>", with the changes of game_tuner.h
+        val parts = result.split("|")
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("game_$programId", state).apply()
-        if (note.isNotEmpty()) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                Toast.makeText(
-                    context.applicationContext,
-                    context.getString(R.string.arnix_tuner_note, note),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            .putString("game_$programId", parts[0]).apply()
+        val text = when (parts.getOrNull(1)) {
+            "1" -> R.string.arnix_tuner_lower
+            "2" -> R.string.arnix_tuner_higher
+            "3" -> R.string.arnix_tuner_back
+            else -> return
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(
+                context.applicationContext,
+                context.getString(text, parts[2], parts[3]),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 }

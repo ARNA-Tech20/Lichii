@@ -4,9 +4,12 @@ package io.github.zortos293.lichii.utils
 
 import android.content.Context
 import android.view.Gravity
+import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.setPadding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -121,16 +124,21 @@ object ArnixLook {
         programIdHex: String?,
         gameTitle: String,
         edit: (() -> Unit) -> Unit,
+        restore: (String) -> Unit,
         onClosed: () -> Unit
     ) {
         val initialColour = colourFor(programIdHex)
+        val initialEffects = NativePostProcessing.arnixEffects()
         val density = context.resources.displayMetrics.density
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((20 * density).toInt())
         }
         val looks = listOf(Look.Fast, Look.Balanced, Look.Beautiful, Look.Cartoon)
-        val group = MaterialButtonToggleGroup(context).apply { isSingleSelection = true }
+        val group = MaterialButtonToggleGroup(context).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
         val buttons = looks.map { look ->
             MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 id = android.view.View.generateViewId()
@@ -142,10 +150,13 @@ object ArnixLook {
                 group.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
         }
-        val initialLook = current()
-        looks.indexOf(initialLook).takeIf { it >= 0 }?.let { group.check(buttons[it].id) }
+        var lookChanged = false
+        looks.indexOf(current()).takeIf { it >= 0 }?.let { group.check(buttons[it].id) }
         group.addOnButtonCheckedListener { _, id, checked ->
-            if (checked) edit { apply(looks[buttons.indexOfFirst { it.id == id }]) }
+            if (checked) {
+                lookChanged = true
+                edit { apply(looks[buttons.indexOfFirst { it.id == id }]) }
+            }
         }
         root.addView(group)
 
@@ -196,27 +207,42 @@ object ArnixLook {
         }
 
         var saved = false
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.arnix_look_title)
-            .setView(root)
+            // A phone held sideways is too low for all of it.
+            .setView(ScrollView(context).apply { addView(root) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 saveColour(programIdHex, readColour())
                 saved = true
             }
-            .setNeutralButton(R.string.arnix_colour_reset) { _, _ ->
-                saveColour(programIdHex, Colour())
-                applyColour(Colour())
-                saved = true
-            }
+            .setNeutralButton(R.string.arnix_colour_reset, null)
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener {
                 if (!saved) {
                     applyColour(initialColour)
-                    if (current() != initialLook) edit { apply(initialLook) }
+                    if (lookChanged) restore(initialEffects)
                 }
                 onClosed()
             }
             .show()
-            .window?.setGravity(Gravity.CENTER)
+        // Resets the sliders without closing, so that Cancel still brings the old colour back.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            val neutral = Colour()
+            listOf(neutral.brightness, neutral.contrast, neutral.saturation, neutral.gamma)
+                .forEachIndexed { i, value ->
+                    bars[i].progress = Math.round(value * 100f) - ranges[i].first
+                }
+        }
+        dialog.window?.apply {
+            // The game has to show in its own colours next to the dialog.
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val screen = context.resources.displayMetrics
+            if (screen.widthPixels > screen.heightPixels) {
+                setGravity(Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayout((400 * density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+            } else {
+                setGravity(Gravity.BOTTOM)
+            }
+        }
     }
 }

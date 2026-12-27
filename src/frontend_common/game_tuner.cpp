@@ -27,6 +27,8 @@ constexpr double FpsGain = 1.04;
 constexpr double SlowGain = 0.67;
 constexpr int HoldSessions = 10;
 
+} // Anonymous namespace
+
 const char* ResolutionName(int resolution) {
     switch (resolution) {
     case 1:
@@ -45,8 +47,6 @@ const char* ResolutionName(int resolution) {
         return "custom";
     }
 }
-
-} // Anonymous namespace
 
 void Session::Add(double fps) {
     ++samples;
@@ -116,7 +116,7 @@ int StepResolution(int resolution, int direction) {
 }
 
 Outcome Update(const State& state, const Session& session, int current, const Limits& limits) {
-    Outcome out{state, {}};
+    Outcome out{.next = state};
     if (session.samples < MinSamples) {
         return out;
     }
@@ -138,6 +138,8 @@ Outcome Update(const State& state, const Session& session, int current, const Li
             move_to(back);
             next.hold_down = HoldSessions;
             next.raised = false;
+            out.change = Change::Back;
+            out.resolution = back;
             out.note = Format("resolution %s -> %s, since %s was no faster (%.0f vs %.0f FPS)",
                               ResolutionName(current), ResolutionName(back),
                               ResolutionName(current), fps, state.from_fps);
@@ -167,6 +169,8 @@ Outcome Update(const State& state, const Session& session, int current, const Li
     }
     if (target != current) {
         move_to(target);
+        out.change = target < current ? Change::Lower : Change::Higher;
+        out.resolution = target;
         out.note = Format("resolution %s -> %s (%.0f%% of the time under %d FPS)",
                           ResolutionName(current), ResolutionName(target), slow * 100,
                           session.Target());

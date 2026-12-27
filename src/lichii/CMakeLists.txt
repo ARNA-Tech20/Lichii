@@ -52,6 +52,12 @@ endif()
 add_executable(lichii
     Info.plist
     arnix_hardware.cpp
+    arnix_menu.cpp
+    arnix_page.cpp
+    arnix_page.h
+    arnix_saves.cpp
+    arnix_toast.cpp
+    arnix_toast.h
     about_dialog.cpp
     about_dialog.h
     compatibility_report.cpp

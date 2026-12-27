@@ -55,10 +55,22 @@ struct Limits {
     int floor;   ///< The lowest the tuner goes by itself
 };
 
+enum class Change {
+    None,
+    Lower,  ///< The game often ran slow
+    Higher, ///< There was room to spare
+    Back,   ///< The step down had not made it faster
+};
+
 struct Outcome {
     State next;
-    std::string note; ///< What changed, empty when nothing did
+    std::string note{}; ///< What changed, for the log; empty when nothing did
+    Change change = Change::None;
+    int resolution = -1; ///< The resolution of the next session when it changed
 };
+
+/// "0.75x" and so on
+const char* ResolutionName(int resolution);
 
 /// The state after a session that ran at `current`.
 Outcome Update(const State& state, const Session& session, int current, const Limits& limits);
