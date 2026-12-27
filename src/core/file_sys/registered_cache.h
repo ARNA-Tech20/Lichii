@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 #include "common/container/unordered_map.h"
@@ -45,6 +46,7 @@ enum class InstallResult {
     ErrorMetaFailed,
     ErrorBaseInstall,
     ErrorPartial, ///< Some titles of a container installed before a later one failed.
+    NewerInstalled, ///< Nothing was done: what the container has is installed, or a newer version.
 };
 
 struct ContentProviderEntry {
@@ -185,8 +187,9 @@ public:
     // there is a meta NCA and all of them are accessible.
     InstallResult InstallEntry(const XCI& xci, bool overwrite_if_exists = false,
                                const VfsCopyFunction& copy = &VfsRawCopy);
+    // With keep_newer, a title that is installed whole in the same or a newer version is skipped.
     InstallResult InstallEntry(const NSP& nsp, bool overwrite_if_exists = false,
-                               const VfsCopyFunction& copy = &VfsRawCopy);
+                               const VfsCopyFunction& copy = &VfsRawCopy, bool keep_newer = false);
 
     // Due to the fact that we must use Meta-type NCAs to determine the existence of files, this
     // poses quite a challenge. Instead of creating a new meta NCA for this file, Lichii will create a
@@ -203,10 +206,20 @@ public:
     bool RemoveExistingEntry(u64 title_id) const;
     bool Delete(const NcaID& id) const;
 
+    // The version of a title whose metadata and content are all there
+    std::optional<u32> GetCompleteVersion(u64 title_id) const;
+
 private:
     // Installs the title of one metadata NCA in the container and the content it lists.
     InstallResult InstallMeta(const NSP& nsp, const NCA& meta, bool overwrite_if_exists,
-                              const VfsCopyFunction& copy);
+                              const VfsCopyFunction& copy, bool keep_newer);
+
+    // As RemoveExistingEntry, but leaves the content in `kept`
+    bool RemoveExistingEntry(u64 title_id, std::span<const NcaID> kept) const;
+
+    // The metadata made up for a program of a multi-program application
+    static CNMT MakeProgramMeta(const NCA& nca, const CNMTHeader& base_header,
+                                const ContentRecord& base_record);
 
     template <typename T>
     void IterateAllMetadata(std::vector<T>& out,

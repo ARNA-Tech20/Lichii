@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include "frontend_common/game_tuner.h"
+#include "frontend_common/game_versions.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -19,9 +20,11 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <QMessageBox>
+#include <QFuture>
 #include <QFutureWatcher>
 #include <QPushButton>
 #include <QSet>
+#include <QThreadPool>
 #include <QTimer>
 #include <QTranslator>
 #include <qaction.h>
@@ -59,7 +62,9 @@
 #include "frontend_common/update_checker.h"
 #endif
 
+class ArnixStartGate;
 class ArnixToast;
+struct ArnixUpdateRun;
 class QNetworkAccessManager;
 class QtConfig;
 class EmuThread;
@@ -474,23 +479,41 @@ private slots:
     /// True when this is a safe start after a crash.
     bool ApplyBootGuard(u64 title_id);
     void ApplyPresentMode();
-    void SyncShaderCache(u64 title_id, bool starting);
     void WatchUpdatesFolder();
     /// Arnix: installs new updates and DLC from the updates folder; report shows the outcome.
     void AutoInstallUpdates(bool report);
+    /// Arnix: before something else may use the installed content: lets the file that is being
+    /// installed from the updates folder finish, or drops it when the player presses `skip`. The
+    /// rest waits. False when the window is closing.
+    bool WaitForUpdateInstall(const QString& skip);
+    /// Arnix: looks for newer versions of the library's games; report shows the whole answer.
+    void CheckGameVersions(bool report);
+    void CompareGameVersions(bool report);
+    void ShowGameVersions();
     /// Arnix: asks for a SteamGridDB key once, or whenever asked from the Arnix menu.
     void OfferCoverSetup(bool asked);
-    void PullSharedSettings();
-    /// Arnix: stamps the shared settings now and writes them to the Save Sync folder.
-    void MarkSharedSettingsChanged();
+    /// Arnix: brings the settings shared with the player's other devices in line with
+    /// settings.txt in the Save Sync folder, both ways. Call it after changing one, too.
+    void SyncSharedSettings();
+    void MergeSharedSettings(const std::optional<QByteArray>& file, const QString& path);
 #ifdef HAS_RESHADE
     void OnLookAndColour();
     void KeepGameEffects();
 #endif
     void OnSaveSyncSettings();
-    /// Arnix: brings the game's save in line with the Save Sync folder. `starting` is true before
-    /// the game boots, false after it stopped.
-    void SyncSave(u64 title_id, bool starting);
+    /// Arnix: what Save Sync does before the game boots: takes newer saves and shaders from the
+    /// shared folder. The player can start without waiting for it. False when the window is
+    /// closing.
+    bool SyncBeforeGame(u64 title_id);
+    bool TakeSharedShaders(u64 title_id);
+    bool WaitBeforeGame(const QFuture<void>& work, ArnixStartGate& gate,
+                        const QString& text);
+    /// Arnix: what follows a game in the background: sends its save and shaders, and backs up.
+    void SyncAfterGame(u64 title_id, const QString& title);
+    void SendSave(u64 title_id, int choice);
+    void SendShaders(u64 title_id);
+    /// Arnix: sends the saves that did not reach the shared folder after an earlier game.
+    void SendWaitingSaves(bool report);
     void BackUpSavesOf(u64 title_id, const QString& title);
     /// Arnix: puts back a save that Save Sync or the automatic backup kept.
     void OnRestoreSave();
@@ -837,6 +860,9 @@ private:
     u64 backup_title_id{};
     /// Arnix: who plays it, as its save folders are named (see SaveSync::Profile).
     std::pair<std::string, std::string> played_profile;
+    /// Arnix: the work with saves and the shared folder, one after the other. It finishes before
+    /// the window is gone.
+    QThreadPool arnix_pool;
     ArnixToast* arnix_toast = nullptr;
     QMenu* arnix_menu = nullptr;
     QMenu* look_menu = nullptr; ///< Arnix: the in-game Look choices
@@ -887,6 +913,9 @@ private:
     QTimer* updates_timer{};
     class QFileSystemWatcher* updates_watcher{};
     bool updates_running{};
+    std::shared_ptr<ArnixUpdateRun> updates_run; ///< Of the last or current install
+    std::vector<FrontendCommon::GameVersions::Newer> newer_games;
+    QNetworkAccessManager* versions_network{};
     bool cover_offered{};
     QPointer<WhatsNewDialog> whats_new_dialog;
     bool startup_automatic_reports_pending{};

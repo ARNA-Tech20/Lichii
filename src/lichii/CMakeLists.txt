@@ -56,8 +56,11 @@ add_executable(lichii
     arnix_page.cpp
     arnix_page.h
     arnix_saves.cpp
+    arnix_start_gate.h
+    arnix_sync.cpp
     arnix_toast.cpp
     arnix_toast.h
+    arnix_updates.cpp
     about_dialog.cpp
     about_dialog.h
     compatibility_report.cpp

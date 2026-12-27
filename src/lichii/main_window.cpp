@@ -320,7 +320,6 @@ static void KeepOnScreen(QWidget* window) {
 #include "video_core/gpu.h"
 #include "video_core/nx2_stutter_trace.h"
 #include "video_core/shader_cache_v2/cache.h"
-#include "video_core/shader_cache_v2/cache_share.h"
 #include "video_core/renderer_base.h"
 #include "video_core/shader_notify.h"
 #ifdef EGLANTINE_STREAMLINE
@@ -1007,11 +1006,27 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     connect(updates_timer, &QTimer::timeout, this, [this] { AutoInstallUpdates(false); });
     // Cloud and network folders don't always report changes: look again every 10 minutes.
     auto* const updates_poll = new QTimer(this);
-    connect(updates_poll, &QTimer::timeout, this, [this] { AutoInstallUpdates(false); });
+    connect(updates_poll, &QTimer::timeout, this, [this] {
+        AutoInstallUpdates(false);
+        SendWaitingSaves(false);
+    });
     updates_poll->start(10 * 60 * 1000);
     WatchUpdatesFolder();
     QTimer::singleShot(8000, this, [this] { AutoInstallUpdates(false); });
-    QTimer::singleShot(4000, this, &MainWindow::PullSharedSettings);
+    QTimer::singleShot(4000, this, [this] {
+        SyncSharedSettings();
+        SendWaitingSaves(false);
+    });
+#ifdef ENABLE_UPDATE_CHECKER
+    // A handheld that is only ever put to sleep would not hear about a new Arnix otherwise.
+    auto* const arnix_poll = new QTimer(this);
+    connect(arnix_poll, &QTimer::timeout, this, [this] {
+        if (UISettings::values.check_for_updates && !emulation_running && !boot_in_progress) {
+            CheckForUpdates(false);
+        }
+    });
+    arnix_poll->start(12 * 60 * 60 * 1000);
+#endif
 }
 
 MainWindow::~MainWindow() {
@@ -2625,6 +2640,7 @@ void MainWindow::ConnectWidgetEvents() {
     connect(game_list, &GameList::CopyTIDRequested, this, &MainWindow::OnGameListCopyTID);
     // Arnix: once a library with games is listed, offer to set up covers (once).
     connect(game_list, &GameList::PopulatingCompleted, this, [this] {
+        CheckGameVersions(false);
         if (!cover_offered && !emulation_running && game_list->HasGames()) {
             cover_offered = true;
             QTimer::singleShot(1500, this, [this] { OfferCoverSetup(false); });
@@ -3592,7 +3608,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     if (emulation_running) {
         ShutdownGame();
     }
-    if (close_pending) {
+    if (close_pending || !WaitForUpdateInstall(tr("Start Now"))) {
         return;
     }
     LOG_INFO(Frontend, "Arnix starting...");
@@ -3641,7 +3657,9 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         const bool safe_start = ApplyBootGuard(title_id);
         StartTuner(title_id, resolution_free && !safe_start);
         ApplyPresentMode();
-        SyncShaderCache(title_id, true);
+        if (!TakeSharedShaders(title_id)) {
+            return;
+        }
 #ifdef HAS_RESHADE
         ArnixLook::UseOwnLook(*config, title_id);
 #endif
@@ -3692,7 +3710,9 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     user_flag_cmd_line = false;
 
     // Arnix: once it is known who plays, and with no other game still using its save
-    SyncSave(title_id, true);
+    if (!SyncBeforeGame(title_id)) {
+        return;
+    }
 
     FileSys::VirtualFile prepared_romfs;
     if (loader && loader->GetFileType() == Loader::FileType::DeconstructedRomDirectory) {
@@ -4207,9 +4227,7 @@ void MainWindow::OnEmulationStopped() {
     ArnixLook::ApplyColour({});
 #endif
     if (backup_title_id != 0) {
-        SyncSave(backup_title_id, false);
-        SyncShaderCache(backup_title_id, false);
-        BackUpSavesOf(std::exchange(backup_title_id, 0), current_game_title);
+        SyncAfterGame(std::exchange(backup_title_id, 0), current_game_title);
     }
     if (sixty_fps_offer) {
         QTimer::singleShot(0, this, &MainWindow::OfferSixtyFpsCheat);
@@ -5227,6 +5245,10 @@ void MainWindow::InstallFilesToNAND(u64 program_id) {
     }
 
     const QStringList files = installDialog.GetFiles();
+    // Two installs at once would get in each other's way.
+    if (!WaitForUpdateInstall(tr("Stop It"))) {
+        return;
+    }
 
     if (files.isEmpty()) {
         return;
@@ -5285,7 +5307,6 @@ void MainWindow::InstallFilesToNAND(u64 program_id) {
     install_progress->show();
 
     for (const QString& file : files) {
-        // An install removes the installed version of its title before it copies anything.
         if (install_progress->wasCanceled()) {
             break;
         }
@@ -5342,6 +5363,8 @@ void MainWindow::InstallFilesToNAND(u64 program_id) {
         case ContentManager::InstallResult::PartialFailure:
             partial_files.append(QFileInfo(file).fileName());
             break;
+        case ContentManager::InstallResult::NewerInstalled:
+            break; // Only for the updates folder
         }
 
         --remaining;
@@ -7353,6 +7376,7 @@ void MainWindow::LookForSixtyFpsCheat(u64 title_id) {
     const std::string build_id = BuildIdName(QtCommon::system->GetApplicationProcessBuildID());
     const std::string declined = fmt::format("{:016X}:{}", title_id, build_id);
     if (title_id == 0 || build_id == "0000000000000000" ||
+        config->ArnixValue("cheat_lookup") == "off" ||
         config->ArnixValue("sixty_fps_declined").find(declined) != std::string::npos ||
         SixtyFpsCheatInstalled(title_id, build_id)) {
         return;
@@ -7437,7 +7461,7 @@ void MainWindow::OnLookAndColour() {
     ArnixLook::LookDialog dialog(*config, title_id, current_game_title, this);
     if (dialog.exec() == QDialog::Accepted) {
         config->SaveAllValues();
-        MarkSharedSettingsChanged();
+        SyncSharedSettings();
     }
     UpdatePostShaderText();
     UpdateInGameGraphicsSummary();
@@ -7620,78 +7644,6 @@ void MainWindow::ApplyPresentMode() {
     vsync.SetGlobal(false);
     vsync.SetValue(Settings::VSyncMode::FifoRelaxed);
     LOG_INFO(Frontend, "Arnix: {} Hz screen, VSync FIFO Relaxed for this session", hz);
-}
-
-void MainWindow::SyncShaderCache(u64 title_id, bool starting) {
-    // Arnix: the game's shader cache travels through the Save Sync folder to the player's other
-    // PCs, so they skip building what this one already built. The records hold the game's own
-    // programs and pipeline states; at boot the renderer leaves out the states this graphics card
-    // can't do, so any card can take any other's. Each side only ever gains records. The format
-    // version is part of the path: an older build's cache can't get in the way of a newer one's.
-    namespace V2 = VideoCommon::ShaderCacheV2;
-    namespace fs = std::filesystem;
-    const std::string sync_dir = config->ArnixValue("sync_dir");
-    if (title_id == 0 || sync_dir.empty() || config->ArnixValue("shader_share") == "off") {
-        return;
-    }
-    const fs::path root{std::u8string(sync_dir.begin(), sync_dir.end())};
-    const std::string version = fmt::format("v{}", V2::FormatVersion);
-    const std::string name = fmt::format("{:016X}.bin", title_id);
-    const fs::path remote = root / "shaders" / version / name;
-    const fs::path local = Common::FS::GetEdenPath(Common::FS::EdenPath::ShaderDir) /
-                           fmt::format("{:016x}", title_id) / V2::FileName;
-    const auto share = [title_id, starting](const fs::path& to, const fs::path& from) {
-        const auto result = V2::AddMissingRecords(to, from);
-        if (result.added != 0) {
-            LOG_INFO(Frontend, "Arnix: {} shader records for {:016X} {} the sync folder",
-                     result.added, title_id, starting ? "from" : "sent to");
-        } else if (result.status != V2::WriteResult::Written) {
-            LOG_WARNING(Frontend, "Arnix: shader cache of {:016X} not shared this time ({})",
-                        title_id, static_cast<int>(result.status));
-        }
-        return result;
-    };
-    if (!starting) {
-        // The game is over: nobody should wait for a cloud folder or a network share.
-        void(QtConcurrent::run([share, remote, local] { (void)share(remote, local); }));
-        return;
-    }
-    std::vector<fs::path> sources{remote};
-    std::error_code ec;
-    // Builds up to 55 kept one file per graphics card, a folder deeper.
-    for (const auto& gpu :
-         fs::directory_iterator{root / "Arnix Sync" / "shaders" / version, ec}) {
-        sources.push_back(gpu.path() / name);
-    }
-    // The same files as last time hold nothing new; reading them again would only delay the boot.
-    std::string stamp;
-    for (const auto& source : sources) {
-        const auto written = fs::last_write_time(source, ec);
-        if (!ec) {
-            stamp += fmt::format("{}_{} ", fs::file_size(source, ec),
-                                 written.time_since_epoch().count());
-        }
-    }
-    const std::string seen_key = fmt::format("shaders_seen_{:016X}", title_id);
-    if (stamp.empty() || config->ArnixValue(seen_key) == stamp) {
-        return;
-    }
-    std::size_t added = 0;
-    bool complete = true;
-    for (const auto& source : sources) {
-        if (fs::exists(source, ec)) {
-            const auto result = share(local, source);
-            added += result.added;
-            complete &= result.status == V2::WriteResult::Written;
-        }
-    }
-    if (added != 0) {
-        ShowArnixMessage(
-            tr("Shaders built on another PC were brought in: less stutter this time."));
-    }
-    if (complete) {
-        config->SetArnixValue(seen_key, stamp);
-    }
 }
 
 void MainWindow::CheckBatteryMode() {
@@ -7948,275 +7900,6 @@ void MainWindow::FinishTuner() {
     }
 }
 
-void MainWindow::OnUpdatesFolderSettings() {
-    const QString current = QString::fromStdString(config->ArnixValue("updates_dir"));
-    const QString explain =
-        tr("Choose a folder for game updates and DLC you dumped from your own Switch. It can be "
-           "any folder: on this PC, a USB drive, a network share, or a cloud folder such as "
-           "Google Drive, OneDrive or Dropbox.\n\nArnix installs every update and DLC (.nsp, "
-           ".nsz) put there, on start, when the folder changes and after a game stops. A newer "
-           "update replaces the older one. Base games are left alone: keep those in a game "
-           "folder.");
-    if (!current.isEmpty()) {
-        QMessageBox box(QMessageBox::Question, tr("Updates & DLC Folder"),
-                        tr("Installing updates and DLC from:\n%1\n\n%2")
-                            .arg(QDir::toNativeSeparators(current), explain),
-                        QMessageBox::NoButton, this);
-        auto* const check = box.addButton(tr("Check Now"), QMessageBox::AcceptRole);
-        auto* const change = box.addButton(tr("Change Folder"), QMessageBox::AcceptRole);
-        auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
-        box.addButton(QMessageBox::Close);
-        box.exec();
-        if (box.clickedButton() == check) {
-            AutoInstallUpdates(true);
-            return;
-        }
-        if (box.clickedButton() == off) {
-            config->SetArnixValue("updates_dir", {});
-            config->SaveAllValues();
-            WatchUpdatesFolder();
-            return;
-        }
-        if (box.clickedButton() != change) {
-            return;
-        }
-    } else if (QMessageBox::information(this, tr("Updates & DLC Folder"), explain,
-                                        QMessageBox::Ok | QMessageBox::Cancel) !=
-               QMessageBox::Ok) {
-        return;
-    }
-    const QString dir = QFileDialog::getExistingDirectory(
-        this, tr("Updates & DLC Folder"),
-        current.isEmpty() ? QString::fromStdString(UISettings::values.roms_path) : current);
-    if (dir.isEmpty()) {
-        return;
-    }
-    config->SetArnixValue("updates_dir", dir.toStdString());
-    config->SaveAllValues();
-    WatchUpdatesFolder();
-    AutoInstallUpdates(true);
-}
-
-void MainWindow::WatchUpdatesFolder() {
-    if (updates_watcher == nullptr) {
-        updates_watcher = new QFileSystemWatcher(this);
-        // Copies arrive in pieces: wait for the folder to settle before installing.
-        connect(updates_watcher, &QFileSystemWatcher::directoryChanged, this,
-                [this] { updates_timer->start(15 * 1000); });
-    }
-    if (const QStringList watched = updates_watcher->directories(); !watched.isEmpty()) {
-        updates_watcher->removePaths(watched);
-    }
-    const QString dir = QString::fromStdString(config->ArnixValue("updates_dir"));
-    if (dir.isEmpty() || !QDir(dir).exists()) {
-        return;
-    }
-    QStringList folders{dir};
-    QDirIterator it(dir, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext() && folders.size() < 200) {
-        folders << it.next();
-    }
-    updates_watcher->addPaths(folders);
-}
-
-void MainWindow::AutoInstallUpdates(bool report) {
-    const QString dir = QString::fromStdString(config->ArnixValue("updates_dir"));
-    if (updates_running || dir.isEmpty()) {
-        return;
-    }
-    if (emulation_running) {
-        if (report) {
-            QMessageBox::information(this, tr("Updates & DLC Folder"),
-                                     tr("Updates install after the game stops."));
-        }
-        return;
-    }
-    if (!QDir(dir).exists()) {
-        if (report) {
-            QMessageBox::warning(this, tr("Updates & DLC Folder"),
-                                 tr("The folder %1 can't be reached. Is the drive connected?")
-                                     .arg(QDir::toNativeSeparators(dir)));
-        }
-        return;
-    }
-
-    // Each file is installed once: "<path>|<size>|<modified ms>" per line.
-    const QString done_text = QString::fromStdString(config->ArnixValue("updates_done"));
-    QSet<QString> done;
-    for (const QString& line : done_text.split(u'\n', Qt::SkipEmptyParts)) {
-        done.insert(line);
-    }
-    const auto stamp = [](const QFileInfo& info) {
-        return QStringLiteral("%1|%2|%3")
-            .arg(info.absoluteFilePath())
-            .arg(info.size())
-            .arg(info.lastModified().toMSecsSinceEpoch());
-    };
-    QStringList pending;
-    bool still_copying = false;
-    QDirIterator it(dir, {QStringLiteral("*.nsp"), QStringLiteral("*.nsz")}, QDir::Files,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QFileInfo info(it.next());
-        if (done.contains(stamp(info))) {
-            continue;
-        }
-        if (info.lastModified().secsTo(QDateTime::currentDateTime()) < 60) {
-            still_copying = true; // Still being copied or synced: next time.
-            continue;
-        }
-        pending << info.absoluteFilePath();
-    }
-    if (still_copying) {
-        updates_timer->start(60 * 1000);
-    }
-    if (pending.isEmpty()) {
-        if (report) {
-            QMessageBox::information(this, tr("Updates & DLC Folder"),
-                                     tr("No new updates or DLC in the folder."));
-        }
-        return;
-    }
-
-    updates_running = true;
-    LOG_INFO(Frontend, "Installing {} update and DLC file(s) from {}", pending.size(),
-             dir.toStdString());
-    using Results = std::vector<std::pair<QString, ContentManager::InstallResult>>;
-    auto* const watcher = new QFutureWatcher<Results>(this);
-    connect(watcher, &QFutureWatcher<Results>::finished, this, [this, watcher, report, stamp] {
-        const Results results = watcher->result();
-        watcher->deleteLater();
-        updates_running = false;
-        QStringList lines =
-            QString::fromStdString(config->ArnixValue("updates_done")).split(u'\n',
-                                                                             Qt::SkipEmptyParts);
-        int installed = 0;
-        QStringList failed;
-        QStringList base_games;
-        for (const auto& [file, result] : results) {
-            lines << stamp(QFileInfo(file));
-            switch (result) {
-            case ContentManager::InstallResult::Success:
-            case ContentManager::InstallResult::Overwrite:
-                ++installed;
-                break;
-            case ContentManager::InstallResult::BaseInstallAttempted:
-                base_games << QFileInfo(file).fileName();
-                break;
-            case ContentManager::InstallResult::PartialFailure:
-            case ContentManager::InstallResult::Failure:
-                failed << QFileInfo(file).fileName();
-                break;
-            }
-        }
-        // Forget files that left the folder, so the list doesn't grow forever.
-        while (lines.size() > 500) {
-            lines.removeFirst();
-        }
-        config->SetArnixValue("updates_done", lines.join(u'\n').toStdString());
-        config->SaveAllValues();
-        LOG_INFO(Frontend, "Updates folder: {} installed, {} failed, {} base games skipped",
-                 installed, failed.size(), base_games.size());
-        if (installed > 0) {
-            Common::FS::RemoveDirRecursively(
-                Common::FS::GetEdenPath(Common::FS::EdenPath::CacheDir) / "game_list");
-            game_list->PopulateAsync(UISettings::values.game_dirs);
-        }
-        if (report || !failed.isEmpty()) {
-            QString text = tr("%n update or DLC file(s) installed.", "", installed);
-            if (!failed.isEmpty()) {
-                text += QStringLiteral("\n\n") +
-                        tr("Could not install (check your keys, or the file may be damaged):\n%1")
-                            .arg(failed.join(u'\n'));
-            }
-            if (!base_games.isEmpty()) {
-                text += QStringLiteral("\n\n") +
-                        tr("Skipped base games (put these in a game folder):\n%1")
-                            .arg(base_games.join(u'\n'));
-            }
-            QMessageBox::information(this, tr("Updates & DLC Folder"), text);
-        } else if (installed > 0) {
-            ShowArnixMessage(
-                tr("Installed %n update or DLC file(s) from the updates folder.", "", installed));
-        }
-    });
-    watcher->setFuture(QtConcurrent::run([pending] {
-        Results results;
-        for (const QString& file : pending) {
-            results.emplace_back(
-                file, ContentManager::InstallNSP(*QtCommon::system, *QtCommon::vfs,
-                                                 file.toStdString(),
-                                                 [](size_t, size_t) { return false; }));
-        }
-        return results;
-    }));
-}
-
-// Arnix: settings.txt in the Save Sync folder keeps the SteamGridDB key and the colours the same
-// on the PC and the phone. Whichever side changed last wins, as a whole file.
-void MainWindow::PullSharedSettings() {
-    const QString dir = QString::fromStdString(config->ArnixValue("sync_dir"));
-    QFile file(dir + QStringLiteral("/settings.txt"));
-    if (dir.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return;
-    }
-    std::map<std::string, std::string> values;
-    for (const QString& line : QString::fromUtf8(file.readAll()).split(u'\n')) {
-        const qsizetype at = line.indexOf(u'=');
-        if (at > 0) {
-            values[line.left(at).trimmed().toStdString()] = line.mid(at + 1).trimmed().toStdString();
-        }
-    }
-    const u64 updated = std::strtoull(values["updated"].c_str(), nullptr, 10);
-    const u64 local = std::strtoull(config->ArnixValue("shared_updated").c_str(), nullptr, 10);
-    if (updated <= local) {
-        return;
-    }
-    LOG_INFO(Frontend, "Taking the shared settings from the Save Sync folder");
-    const bool new_key = values["steamgriddb_key"] != UISettings::values.steamgriddb_api_key.GetValue();
-    UISettings::values.steamgriddb_api_key.SetValue(values["steamgriddb_key"]);
-#ifdef HAS_RESHADE
-    std::map<std::string, std::string> colours;
-    for (const auto& [key, value] : values) {
-        if (key.starts_with("colour")) {
-            colours.emplace(key, value);
-        }
-    }
-    ArnixLook::ReplaceColours(*config, colours);
-#endif
-    config->SetArnixValue("shared_updated", std::to_string(updated));
-    config->SaveAllValues();
-    if (new_key) {
-        game_list->QueueArtworkLookups();
-    }
-}
-
-void MainWindow::MarkSharedSettingsChanged() {
-    config->SetArnixValue("shared_updated",
-                          std::to_string(QDateTime::currentMSecsSinceEpoch()));
-    config->SaveAllValues();
-    const QString dir = QString::fromStdString(config->ArnixValue("sync_dir"));
-    if (dir.isEmpty() || !QDir().mkpath(dir)) {
-        return;
-    }
-    QStringList lines{QStringLiteral("updated=%1")
-                          .arg(QString::fromStdString(config->ArnixValue("shared_updated")))};
-    if (const auto& key = UISettings::values.steamgriddb_api_key.GetValue(); !key.empty()) {
-        lines << QStringLiteral("steamgriddb_key=%1").arg(QString::fromStdString(key));
-    }
-#ifdef HAS_RESHADE
-    for (const auto& [key, value] : ArnixLook::AllColours(*config)) {
-        lines << QStringLiteral("%1=%2").arg(QString::fromStdString(key),
-                                             QString::fromStdString(value));
-    }
-#endif
-    QSaveFile file(dir + QStringLiteral("/settings.txt"));
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        file.write((lines.join(u'\n') + u'\n').toUtf8());
-        file.commit();
-    }
-}
-
 void MainWindow::OfferCoverSetup(bool asked) {
     if (!asked && (!UISettings::values.steamgriddb_api_key.GetValue().empty() ||
                    config->ArnixValue("cover_setup") == "declined")) {
@@ -8265,7 +7948,7 @@ void MainWindow::OfferCoverSetup(bool asked) {
     }
     UISettings::values.steamgriddb_api_key.SetValue(key->text().trimmed().toStdString());
     config->SaveAllValues();
-    MarkSharedSettingsChanged();
+    SyncSharedSettings();
     game_list->QueueArtworkLookups();
 }
 

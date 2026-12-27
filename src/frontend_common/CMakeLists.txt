@@ -34,6 +34,8 @@ add_library(frontend_common STATIC
     save_restore.h save_restore.cpp
     save_sync.h save_sync.cpp
     game_tuner.h game_tuner.cpp
+    game_versions.h game_versions.cpp
+    shared_settings.h shared_settings.cpp
     nx_archive.h nx_archive.cpp)
 
 if (ENABLE_UPDATE_CHECKER)

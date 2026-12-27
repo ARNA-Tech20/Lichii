@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include <QComboBox>
@@ -14,6 +16,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFutureWatcher>
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
@@ -36,6 +39,7 @@
 #include "frontend_common/save_backup.h"
 #include "frontend_common/save_restore.h"
 #include "frontend_common/save_sync.h"
+#include "lichii/arnix_start_gate.h"
 #include "lichii/game/game_list.h"
 #include "lichii/game_dialog_layout.h"
 #include "lichii/main_window.h"
@@ -100,6 +104,44 @@ std::string SyncProfile(const Sync::Profile& current) {
     return bound;
 }
 
+Sync::Session SessionFor(const std::string& sync_dir, const Sync::Profile& profile) {
+    return {
+        .save_root = SaveRoot(),
+        .sync_root = PathOf(sync_dir),
+        .state_dir = SyncState(),
+        .profile = profile,
+        .device = QSysInfo::machineHostName().toStdString(),
+        .now_ms = static_cast<u64>(QDateTime::currentMSecsSinceEpoch()),
+        .stamp = Stamp(),
+    };
+}
+
+/// Off the window's thread: the shared folder can be slow.
+Sync::Result SyncAndRecord(const Sync::Session& session, u64 title_id, bool starting,
+                           Sync::Choice choice) {
+    auto result = Sync::Sync(session, title_id, starting, choice);
+    Sync::Commit(session, result);
+    if (!result.error.empty()) {
+        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, result.error);
+    } else {
+        LOG_INFO(Frontend, "Save sync for {:016X}: {}", title_id,
+                 result.action == Sync::Action::Upload     ? "uploaded"
+                 : result.action == Sync::Action::Download ? "downloaded"
+                 : result.action == Sync::Action::Conflict ? "both saves changed"
+                                                           : "in sync");
+    }
+    return result;
+}
+
+/// Whether one of this PC's profiles has a save folder of this name, in either layout
+bool IsProfile(const std::string& folder) {
+    return std::ranges::any_of(
+        QtCommon::system->GetProfileManager().GetAllUsers(), [&folder](const Common::UUID& uuid) {
+            const auto profile = ProfileOf(uuid);
+            return uuid.IsValid() && (profile.folder == folder || profile.uuid == folder);
+        });
+}
+
 /// Why something went wrong with a save, in the player's language ("<reason>[: <detail>]")
 QString Explain(const std::string& error) {
     const auto translated = [](const std::string& text) {
@@ -109,6 +151,29 @@ QString Explain(const std::string& error) {
     return colon == std::string::npos
                ? translated(error)
                : translated(error.substr(0, colon)) + QString::fromStdString(error.substr(colon));
+}
+
+/// Both saves changed: only the player can choose. Ask when they leave it for later.
+Sync::Choice AskWhichSave(QWidget* parent, const Sync::Result& result) {
+    const QString device = QString::fromStdString(result.other_device);
+    const QString theirs = QLocale().toString(
+        QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(result.other_updated_ms)),
+        QLocale::ShortFormat);
+    QMessageBox box(QMessageBox::Question, MainWindow::tr("Save Sync"),
+                    MainWindow::tr("This game's save changed on this PC and on %1 (saved %2) since "
+                                   "they last synced.\n\nWhich save do you want to keep? The other "
+                                   "one is backed up, not deleted.")
+                        .arg(device, theirs),
+                    QMessageBox::NoButton, parent);
+    auto* const mine =
+        box.addButton(MainWindow::tr("Keep This PC's Save"), QMessageBox::AcceptRole);
+    auto* const other =
+        box.addButton(MainWindow::tr("Use %1's Save").arg(device), QMessageBox::AcceptRole);
+    box.addButton(MainWindow::tr("Decide Later"), QMessageBox::RejectRole);
+    box.exec();
+    return box.clickedButton() == mine    ? Sync::Choice::KeepMine
+           : box.clickedButton() == other ? Sync::Choice::TakeTheirs
+                                          : Sync::Choice::Ask;
 }
 
 /// Where most people's synced folder is, to start the folder picker there
@@ -261,9 +326,15 @@ void MainWindow::OnSaveSyncSettings() {
             use_profile = box.addButton(tr("Sync %1 Instead").arg(ProfileName(profile.folder)),
                                         QMessageBox::ActionRole);
         }
+        auto* const now = box.addButton(tr("Sync Now"), QMessageBox::AcceptRole);
         auto* const off = box.addButton(tr("Turn Off"), QMessageBox::DestructiveRole);
         box.addButton(QMessageBox::Close);
         box.exec();
+        if (box.clickedButton() == now) {
+            SyncSharedSettings();
+            SendWaitingSaves(true);
+            return;
+        }
         if (box.clickedButton() == off) {
             config->SetArnixValue("sync_dir", {});
             config->SaveAllValues();
@@ -294,82 +365,166 @@ void MainWindow::OnSaveSyncSettings() {
     if (const auto profile = CurrentProfile(); !profile.folder.empty()) {
         Sync::BindProfile(SyncState(), profile.folder);
     }
-    // Take what the other device shared, or share this PC's settings when there is nothing yet.
-    PullSharedSettings();
-    if (!QFile::exists(target + QStringLiteral("/settings.txt"))) {
-        MarkSharedSettingsChanged();
-    }
+    SyncSharedSettings();
     QMessageBox::information(this, tr("Save Sync"),
                              tr("Saves sync through:\n%1\n\nOn the other device, pick the same "
                                 "\"Arnix Sync\" folder.")
                                  .arg(QDir::toNativeSeparators(target)));
 }
 
-void MainWindow::SyncSave(u64 title_id, bool starting) {
+bool MainWindow::SyncBeforeGame(u64 title_id) {
+    const auto profile = CurrentProfile();
+    played_profile = {profile.folder, profile.uuid};
     const std::string sync_dir = config->ArnixValue("sync_dir");
-    if (starting) {
-        const auto profile = CurrentProfile();
-        played_profile = {profile.folder, profile.uuid};
-    }
-    // The profile the game started with, also when Settings has another one by now
-    const Sync::Profile profile{played_profile.first, played_profile.second};
-    if (title_id == 0 || sync_dir.empty() || profile.folder.empty()) {
-        return;
-    }
-    if (const std::string bound = SyncProfile(profile); bound != profile.folder) {
-        if (starting) {
+    const bool sync = title_id != 0 && !sync_dir.empty() && !profile.folder.empty();
+    if (sync) {
+        if (const std::string bound = SyncProfile(profile); bound != profile.folder) {
             ShowArnixMessage(tr("Save Sync looks after %1. The saves of %2 stay on this PC.")
                                  .arg(ProfileName(bound), ProfileName(profile.folder)));
+            return true;
+        }
+    } else if (arnix_pool.activeThreadCount() == 0) {
+        return true;
+    }
+
+    for (auto choice = Sync::Choice::Ask;;) {
+        auto gate = std::make_shared<ArnixStartGate>();
+        auto result = std::make_shared<Sync::Result>();
+        // Also waits for what follows the previous game, which may be this one.
+        const auto work = QtConcurrent::run(&arnix_pool, [=, session = SessionFor(sync_dir, profile)] {
+            if (sync && !gate->IsClosed()) {
+                auto guarded = session;
+                guarded.guard = [&gate](const std::function<void()>& swap) {
+                    return gate->Run(swap);
+                };
+                *result = SyncAndRecord(guarded, title_id, true, choice);
+            }
+        });
+        if (!WaitBeforeGame(work, *gate, tr("Getting this game's newest save..."))) {
+            if (sync) {
+                Sync::MarkPending(SyncState(), title_id, profile);
+            }
+            return !close_pending;
+        }
+        if (result->action == Sync::Action::Conflict) {
+            choice = AskWhichSave(this, *result);
+            if (choice == Sync::Choice::Ask) {
+                return true;
+            }
+            continue;
+        }
+        if (!result->error.empty()) {
+            ShowArnixMessage(
+                tr("This game's save was not synced: %1").arg(Explain(result->error)));
+        } else if (result->action == Sync::Action::Download) {
+            ShowArnixMessage(tr("Took the newer save from %1.")
+                                 .arg(QString::fromStdString(result->other_device)));
+        }
+        return true;
+    }
+}
+
+void MainWindow::SyncAfterGame(u64 title_id, const QString& title) {
+    // The profile the game started with, also when Settings has another one by now
+    if (title_id != 0 && !config->ArnixValue("sync_dir").empty() && !played_profile.first.empty() &&
+        Sync::BoundProfile(SyncState()) == played_profile.first) {
+        SendSave(title_id, static_cast<int>(Sync::Choice::Ask));
+    }
+    BackUpSavesOf(title_id, title);
+    SendShaders(title_id);
+}
+
+void MainWindow::SendSave(u64 title_id, int choice) {
+    const Sync::Profile profile{played_profile.first, played_profile.second};
+    auto* const watcher = new QFutureWatcher<Sync::Result>(this);
+    connect(watcher, &QFutureWatcher<Sync::Result>::finished, this, [this, watcher, title_id] {
+        watcher->deleteLater();
+        const Sync::Result result = watcher->result();
+        if (result.action == Sync::Action::Conflict) {
+            // It is asked again when the game starts if this is a bad moment.
+            if (emulation_running || boot_in_progress || close_pending) {
+                return;
+            }
+            const auto answer = AskWhichSave(this, result);
+            if (answer != Sync::Choice::Ask && !emulation_running && !boot_in_progress) {
+                SendSave(title_id, static_cast<int>(answer));
+            }
+        } else if (!result.error.empty()) {
+            ShowArnixMessage(tr("This game's save did not reach the shared folder: %1. Arnix tries "
+                                "again by itself.")
+                                 .arg(Explain(result.error)));
+        }
+    });
+    watcher->setFuture(QtConcurrent::run(
+        &arnix_pool, [title_id, choice, session = SessionFor(config->ArnixValue("sync_dir"),
+                                                             profile)] {
+            return SyncAndRecord(session, title_id, false, static_cast<Sync::Choice>(choice));
+        }));
+}
+
+void MainWindow::SendWaitingSaves(bool report) {
+    const std::string sync_dir = config->ArnixValue("sync_dir");
+    if (sync_dir.empty() || emulation_running || boot_in_progress || close_pending) {
+        return;
+    }
+    const std::string bound = Sync::BoundProfile(SyncState());
+    std::vector<std::pair<Sync::Session, u64>> waiting;
+    for (const auto& game : Sync::PendingGames(SyncState())) {
+        if (game.profile.folder == bound) {
+            waiting.emplace_back(SessionFor(sync_dir, game.profile), game.title_id);
+        } else {
+            Sync::ForgetPending(SyncState(), game.title_id); // Save Sync has another profile now.
+        }
+    }
+    if (waiting.empty()) {
+        if (report) {
+            QMessageBox::information(this, tr("Save Sync"),
+                                     tr("Every save of the games you played is in the shared "
+                                        "folder."));
         }
         return;
     }
-    const Sync::Session session{
-        .save_root = SaveRoot(),
-        .sync_root = PathOf(sync_dir),
-        .state_dir = SyncState(),
-        .profile = profile,
-        .device = QSysInfo::machineHostName().toStdString(),
-        .now_ms = static_cast<u64>(QDateTime::currentMSecsSinceEpoch()),
-        .stamp = Stamp(),
+    struct Outcome {
+        int sent{};
+        int conflicts{};
+        std::string error;
     };
-    auto result = Sync::Sync(session, title_id, starting, Sync::Choice::Ask);
-    if (result.action == Sync::Action::Conflict) {
-        const QString device = QString::fromStdString(result.other_device);
-        const QString theirs = QLocale().toString(
-            QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(result.other_updated_ms)),
-            QLocale::ShortFormat);
-        QMessageBox box(QMessageBox::Question, tr("Save Sync"),
-                        tr("This game's save changed on this PC and on %1 (saved %2) since they "
-                           "last synced.\n\nWhich save do you want to keep? The other one is "
-                           "backed up, not deleted.")
-                            .arg(device, theirs),
-                        QMessageBox::NoButton, this);
-        auto* const mine = box.addButton(tr("Keep This PC's Save"), QMessageBox::AcceptRole);
-        auto* const other = box.addButton(tr("Use %1's Save").arg(device), QMessageBox::AcceptRole);
-        box.addButton(tr("Decide Later"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() != mine && box.clickedButton() != other) {
+    auto* const watcher = new QFutureWatcher<Outcome>(this);
+    connect(watcher, &QFutureWatcher<Outcome>::finished, this, [this, watcher, report] {
+        watcher->deleteLater();
+        const Outcome outcome = watcher->result();
+        if (outcome.sent != 0) {
+            ShowArnixMessage(
+                tr("%n save(s) that had not reached the shared folder are there now.", "",
+                   outcome.sent));
+        }
+        if (!report || emulation_running || boot_in_progress) {
             return;
         }
-        result = Sync::Sync(session, title_id, starting,
-                            box.clickedButton() == mine ? Sync::Choice::KeepMine
-                                                        : Sync::Choice::TakeTheirs);
-    }
-    Sync::Commit(session, result);
-    if (!result.error.empty()) {
-        LOG_ERROR(Frontend, "Save sync for {:016X} failed: {}", title_id, result.error);
-        ShowArnixMessage(tr("This game's save was not synced: %1")
-                             .arg(Explain(result.error)));
-        return;
-    }
-    if (result.action == Sync::Action::Download) {
-        ShowArnixMessage(
-            tr("Took the newer save from %1.").arg(QString::fromStdString(result.other_device)));
-    }
-    LOG_INFO(Frontend, "Save sync for {:016X}: {}", title_id,
-             result.action == Sync::Action::Upload     ? "uploaded"
-             : result.action == Sync::Action::Download ? "downloaded"
-                                                       : "in sync");
+        if (!outcome.error.empty()) {
+            QMessageBox::warning(
+                this, tr("Save Sync"),
+                tr("Not every save could be sent: %1").arg(Explain(outcome.error)));
+        } else if (outcome.conflicts != 0) {
+            QMessageBox::information(
+                this, tr("Save Sync"),
+                tr("%n game(s) also changed on another device. Arnix asks which save to keep when "
+                   "you start the game.",
+                   "", outcome.conflicts));
+        }
+    });
+    watcher->setFuture(QtConcurrent::run(&arnix_pool, [waiting] {
+        Outcome outcome;
+        for (const auto& [session, title_id] : waiting) {
+            const auto result = SyncAndRecord(session, title_id, false, Sync::Choice::Ask);
+            outcome.sent += result.uploaded.empty() ? 0 : 1;
+            outcome.conflicts += result.action == Sync::Action::Conflict ? 1 : 0;
+            if (!result.error.empty()) {
+                outcome.error = result.error;
+            }
+        }
+        return outcome;
+    }));
 }
 
 void MainWindow::OnSaveBackupSettings() {
@@ -414,7 +569,7 @@ void MainWindow::BackUpSavesOf(u64 title_id, const QString& title) {
         return;
     }
     // Copying runs off the UI thread; the saves are closed once emulation has stopped.
-    (void)QtConcurrent::run([this, title_id, name = title.toStdString(), root = PathOf(backup_dir),
+    (void)QtConcurrent::run(&arnix_pool, [this, title_id, name = title.toStdString(), root = PathOf(backup_dir),
                              stamp = Stamp()] {
         const auto result = FrontendCommon::BackUpSaves(SaveRoot(), title_id, name, root, stamp);
         if (!result.error.empty()) {
@@ -434,6 +589,12 @@ void MainWindow::OnRestoreSave() {
         QMessageBox::information(this, tr("Restore a Save"),
                                  tr("Stop the game first. It would write its own save over the "
                                     "one you restore."));
+        return;
+    }
+    if (arnix_pool.activeThreadCount() != 0) {
+        QMessageBox::information(this, tr("Restore a Save"),
+                                 tr("Arnix is still copying the saves of the last game. Try again "
+                                    "in a moment."));
         return;
     }
     const auto sync_backups = SyncState() / "backups";
@@ -460,9 +621,14 @@ void MainWindow::OnRestoreSave() {
     std::string error;
     if (Backups::Restore(entry, SaveRoot(),
                          Sync::SaveDir(SaveRoot(), entry.title_id, profile, Sync::Kind::Account),
-                         sync_backups, Stamp(), error)) {
+                         sync_backups, Stamp(), error, IsProfile)) {
         LOG_INFO(Frontend, "Restored the save of {:016X} from {}", entry.title_id, entry.stamp);
         ShowArnixMessage(tr("The save of %1 is back.").arg(name_of(entry)));
+        if (!config->ArnixValue("sync_dir").empty() &&
+            Sync::BoundProfile(SyncState()) == profile.folder) {
+            Sync::MarkPending(SyncState(), entry.title_id, profile);
+            SendWaitingSaves(false);
+        }
     } else {
         LOG_ERROR(Frontend, "Restoring the save of {:016X} failed: {}", entry.title_id, error);
         QMessageBox::warning(

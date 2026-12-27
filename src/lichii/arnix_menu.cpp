@@ -95,6 +95,23 @@ void MainWindow::SetUpArnixMenu() {
         tr("Install the updates and DLC you dumped from your own Switch as soon as they are in a "
            "folder"),
         &MainWindow::OnUpdatesFolderSettings);
+    add(tr("&Newer Game Versions..."), QStringLiteral("arrow-circle-up"),
+        tr("See which games in your library have a newer version than the one you have"),
+        [this] { CheckGameVersions(true); });
+    // On unless the player turns it off
+    add_switch(tr("Tell Me About New Game Versions"), QStringLiteral("newspaper"),
+               tr("Arnix fetches a public list of game versions once a day. It does not send which "
+                  "games you have"),
+               config->ArnixValue("game_versions") != "off", [this](bool on) {
+                   config->SetArnixValue("game_versions", on ? "" : "off");
+                   CheckGameVersions(false);
+               });
+    add_switch(tr("Look for 60 FPS Cheats Online"), QStringLiteral("magnifying-glass"),
+               tr("When a game starts, Arnix asks the NX-60FPS-RES-GFX-Cheats list on GitHub for "
+                  "one that fits its version, and offers it afterwards"),
+               config->ArnixValue("cheat_lookup") != "off", [this](bool on) {
+                   config->SetArnixValue("cheat_lookup", on ? "" : "off");
+               });
     add(tr("Install &Mods (Atmosphère / ZIP)..."), QStringLiteral("puzzle-piece"),
         tr("Add mods from a folder laid out for Atmosphère or from a ZIP file"),
         &MainWindow::OnInstallModPacks);

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -44,14 +45,22 @@ void Prune(const fs::path& game_dir, std::size_t keep);
 [[nodiscard]] std::vector<Entry> List(const fs::path& sync_backups, const fs::path& auto_backups);
 
 /// Puts a backup back where it came from, after backing up the save that is there now. One that
-/// doesn't say where it came from goes to `default_dir`. The game's cache is left alone.
+/// doesn't say where it came from goes to `default_dir`, and so does the save of a profile that
+/// `is_profile` (asked with the name of its save folder) doesn't know: a new installation makes
+/// new profiles. The game's cache is left alone.
 [[nodiscard]] bool Restore(const Entry& entry, const fs::path& save_root,
                            const fs::path& default_dir, const fs::path& backups,
-                           const std::string& stamp, std::string& error);
+                           const std::string& stamp, std::string& error,
+                           const std::function<bool(const std::string&)>& is_profile = {});
+
+/// Runs the function it is given, which swaps the folders, or returns false to leave things as they
+/// are: for a caller that may stop waiting for a slow copy at any moment.
+using SwapGuard = std::function<bool(const std::function<void()>& swap)>;
 
 /// Replaces `to` with a copy of `from` without leaving a half-written folder behind: the copy
 /// goes to a sibling first and is renamed over the old one.
-[[nodiscard]] bool ReplaceFolder(const fs::path& from, const fs::path& to, std::string& error);
+[[nodiscard]] bool ReplaceFolder(const fs::path& from, const fs::path& to, std::string& error,
+                                 const SwapGuard& guard = {});
 
 /// Puts back a folder that ReplaceFolder had moved away when the app was closed before the
 /// replacement arrived.

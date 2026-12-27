@@ -9,6 +9,7 @@
 
 #include "frontend_common/save_backup.h"
 #include "frontend_common/save_restore.h"
+#include "frontend_common/save_sync.h"
 
 namespace FrontendCommon {
 
@@ -34,6 +35,19 @@ std::string FolderName(const std::string& game_name, u64 title_id) {
     }
     const std::string id = fmt::format("{:016X}", title_id);
     return name.empty() ? id : fmt::format("{} [{}]", name, id);
+}
+
+/// The folder in `dir` whose name sorts last, empty when there is none
+fs::path NewestFolder(const fs::path& dir) {
+    fs::path newest;
+    std::error_code ec;
+    for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator();
+         it.increment(ec)) {
+        if (it->is_directory(ec) && (newest.empty() || newest < it->path())) {
+            newest = it->path();
+        }
+    }
+    return newest;
 }
 
 } // namespace
@@ -65,6 +79,15 @@ SaveBackupResult BackUpSaves(const fs::path& save_root, u64 title_id, const std:
     }
 
     const fs::path game_dir = backup_root / FolderName(game_name, title_id);
+    if (const fs::path newest = NewestFolder(game_dir); !newest.empty()) {
+        const bool same = std::ranges::all_of(sources, [&](const fs::path& source) {
+            const auto now = SaveSync::HashSaveDir(source);
+            return now && now == SaveSync::HashSaveDir(newest / source.lexically_relative(save_root));
+        });
+        if (same) {
+            return result;
+        }
+    }
     const fs::path snapshot = game_dir / stamp;
     for (const auto& source : sources) {
         const fs::path target = snapshot / source.lexically_relative(save_root);

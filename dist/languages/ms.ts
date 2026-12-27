@@ -693,12 +693,6 @@ Arnix memasang setiap update dan DLC (.nsp, .nsz) yang diletakkan di situ, semas
         <translation><numerusform>%n fail update atau DLC dipasang.</numerusform></translation>
     </message>
     <message>
-        <source>Could not install (check your keys, or the file may be damaged):
-%1</source>
-        <translation>Tidak dapat dipasang (semak keys anda, atau fail mungkin rosak):
-%1</translation>
-    </message>
-    <message>
         <source>Skipped base games (put these in a game folder):
 %1</source>
         <translation>Game asas dilangkau (letak dalam folder game):
@@ -925,6 +919,142 @@ Teruskan?</translation>
     <message>
         <source>this backup only holds the game&apos;s cache</source>
         <translation>salinan ini hanya mengandungi cache game</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>&amp;Newer Game Versions...</source>
+        <translation>Versi &amp;Baharu Game...</translation>
+    </message>
+    <message>
+        <source>See which games in your library have a newer version than the one you have</source>
+        <translation>Lihat game mana dalam koleksi anda yang ada versi lebih baharu daripada yang anda ada</translation>
+    </message>
+    <message>
+        <source>Tell Me About New Game Versions</source>
+        <translation>Beritahu Saya Tentang Versi Baharu Game</translation>
+    </message>
+    <message>
+        <source>Arnix fetches a public list of game versions once a day. It does not send which games you have</source>
+        <translation>Arnix mengambil senarai awam versi game sekali sehari. Ia tidak menghantar maklumat game yang anda ada</translation>
+    </message>
+    <message>
+        <source>Look for 60 FPS Cheats Online</source>
+        <translation>Cari Cheat 60 FPS di Internet</translation>
+    </message>
+    <message>
+        <source>When a game starts, Arnix asks the NX-60FPS-RES-GFX-Cheats list on GitHub for one that fits its version, and offers it afterwards</source>
+        <translation>Apabila game bermula, Arnix menyemak senarai NX-60FPS-RES-GFX-Cheats di GitHub untuk cheat yang sesuai dengan versinya, dan menawarkannya selepas itu</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>Sync Sekarang</translation>
+    </message>
+    <message>
+        <source>Getting this game&apos;s newest save...</source>
+        <translation>Mengambil save terbaru game ini...</translation>
+    </message>
+    <message>
+        <source>This game&apos;s save did not reach the shared folder: %1. Arnix tries again by itself.</source>
+        <translation>Save game ini tidak sampai ke folder kongsi: %1. Arnix akan cuba lagi sendiri.</translation>
+    </message>
+    <message>
+        <source>Every save of the games you played is in the shared folder.</source>
+        <translation>Semua save game yang anda main sudah ada dalam folder kongsi.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n save(s) that had not reached the shared folder are there now.</source>
+        <translation><numerusform>%n save yang belum sampai ke folder kongsi kini sudah ada di sana.</numerusform></translation>
+    </message>
+    <message>
+        <source>Not every save could be sent: %1</source>
+        <translation>Bukan semua save dapat dihantar: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n game(s) also changed on another device. Arnix asks which save to keep when you start the game.</source>
+        <translation><numerusform>%n game turut berubah pada peranti lain. Arnix akan bertanya save mana yang mahu disimpan apabila anda memulakan game itu.</numerusform></translation>
+    </message>
+    <message>
+        <source>Arnix is still copying the saves of the last game. Try again in a moment.</source>
+        <translation>Arnix masih menyalin save game yang terakhir. Cuba lagi sebentar nanti.</translation>
+    </message>
+    <message>
+        <source>Start Without Waiting</source>
+        <translation>Mula Tanpa Menunggu</translation>
+    </message>
+    <message>
+        <source>Getting the shaders your other PCs have built...</source>
+        <translation>Mengambil shader yang sudah dibina oleh PC anda yang lain...</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) hold nothing newer than what is installed.</source>
+        <translation><numerusform>%n fail tidak lebih baharu daripada yang sudah dipasang.</numerusform></translation>
+    </message>
+    <message>
+        <source>Could not install (check your keys and the free space; the file may also be damaged):
+%1
+
+What was installed before is still there. Check Now tries again.</source>
+        <translation>Tidak dapat dipasang (semak kunci dan ruang kosong; fail itu juga mungkin rosak):
+%1
+
+Apa yang dipasang sebelum ini masih ada. Semak Sekarang akan cuba lagi.</translation>
+    </message>
+    <message>
+        <source>Finishing the update that is being installed...</source>
+        <translation>Menyiapkan update yang sedang dipasang...</translation>
+    </message>
+    <message>
+        <source>Newer Game Versions</source>
+        <translation>Versi Baharu Game</translation>
+    </message>
+    <message>
+        <source>The list of game versions could not be fetched. Is this PC online?</source>
+        <translation>Senarai versi game tidak dapat diambil. Adakah PC ini ada internet?</translation>
+    </message>
+    <message>
+        <source>%1 has a newer version: update %2.</source>
+        <translation>%1 ada versi baharu: update %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of your games have a newer version. See Tools › Arnix › Newer Game Versions.</source>
+        <translation><numerusform>%n game anda ada versi baharu. Lihat Tools › Arnix › Versi Baharu Game.</numerusform></translation>
+    </message>
+    <message>
+        <source>No game in your library has a newer version. The list Arnix compares with has no Switch 2 games.</source>
+        <translation>Tiada game dalam koleksi anda yang ada versi lebih baharu. Senarai yang Arnix bandingkan tidak mengandungi game Switch 2.</translation>
+    </message>
+    <message>
+        <source>Update these on your Switch, dump the updates, and put them in the updates folder: Arnix installs them. The list Arnix compares with has no Switch 2 games.</source>
+        <translation>Kemas kini game ini pada Switch anda, dump update itu, kemudian letak dalam folder update: Arnix akan memasangnya. Senarai yang Arnix bandingkan tidak mengandungi game Switch 2.</translation>
+    </message>
+    <message>
+        <source>No update installed, newest is update %1</source>
+        <translation>Tiada update dipasang, yang terbaru ialah update %1</translation>
+    </message>
+    <message>
+        <source>Update %1 installed, newest is update %2</source>
+        <translation>Update %1 dipasang, yang terbaru ialah update %2</translation>
+    </message>
+    <message>
+        <source>Updates &amp;&amp; DLC Folder...</source>
+        <translation>Folder Update &amp;&amp; DLC...</translation>
+    </message>
+    <message>
+        <source>Start Now</source>
+        <translation>Mula Sekarang</translation>
+    </message>
+    <message>
+        <source>Stop It</source>
+        <translation>Hentikan</translation>
+    </message>
+</context>
+<context>
+    <name>SaveErrors</name>
+    <message>
+        <source>the game started before the shared save arrived</source>
+        <translation>game bermula sebelum save kongsi sampai</translation>
     </message>
 </context>
 </TS>

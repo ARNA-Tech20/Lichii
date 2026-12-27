@@ -2246,6 +2246,95 @@ TEST_CASE("NAND install of a card image with only its base game reports the base
     CHECK_FALSE(nand.cache.HasEntry(Base, ContentRecordType::Meta));
 }
 
+TEST_CASE("NAND install keeps the installed update when a newer one does not arrive whole",
+          "[core][file_sys][nand_install]") {
+    constexpr u64 Update = 0x0100ABCD00010800ULL;
+    const auto container = [](const std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+        return std::make_shared<VectorVfsFile>(MakePfs0WithFiles(files), "game.nsp");
+    };
+    InstallCache nand;
+    REQUIRE(ContentManager::InstallContainer(
+                nand.cache, container(MakeInstallTitle(Update, TitleType::Update, 0x10000, 'b', '2')),
+                &VfsRawCopy) == ContentManager::InstallResult::Success);
+
+    auto newer = MakeInstallTitle(Update, TitleType::Update, 0x20000, 'd', '4');
+    auto copy = VfsCopyFunction{&VfsRawCopy};
+    SECTION("The container lacks some of its content") {
+        newer.pop_back();
+    }
+    SECTION("A copy stops, as on a full disk or when the player starts a game") {
+        copy = [](const VirtualFile&, const VirtualFile&, size_t) { return false; };
+    }
+    SECTION("Only the last copy stops") {
+        copy = [copies = 0](const VirtualFile& from, const VirtualFile& to, size_t block) mutable {
+            return ++copies < 2 && VfsRawCopy(from, to, block);
+        };
+    }
+    CHECK(ContentManager::InstallContainer(nand.cache, container(newer), copy) ==
+          ContentManager::InstallResult::Failure);
+    nand.cache.Refresh();
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x10000u);
+    CHECK(nand.cache.HasEntry(Update, ContentRecordType::Program));
+    // Nothing of the new one stays behind.
+    std::size_t files = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(nand.path)) {
+        files += entry.is_regular_file() ? 1 : 0;
+    }
+    CHECK(files == 2);
+
+    // The whole one still replaces it, and the old one's files go.
+    CHECK(ContentManager::InstallContainer(
+              nand.cache, container(MakeInstallTitle(Update, TitleType::Update, 0x20000, 'd', '4')),
+              &VfsRawCopy) == ContentManager::InstallResult::Overwrite);
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x20000u);
+    files = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(nand.path)) {
+        files += entry.is_regular_file() ? 1 : 0;
+    }
+    CHECK(files == 2);
+}
+
+TEST_CASE("NAND install can leave a newer installed version alone",
+          "[core][file_sys][nand_install]") {
+    constexpr u64 Update = 0x0100ABCD00010800ULL;
+    constexpr u64 Dlc = 0x0100ABCD00011001ULL;
+    const auto container = [](const std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+        return std::make_shared<VectorVfsFile>(MakePfs0WithFiles(files), "game.nsp");
+    };
+    const auto older = MakeInstallTitle(Update, TitleType::Update, 0x10000, 'b', '2');
+    const auto newer = MakeInstallTitle(Update, TitleType::Update, 0x20000, 'd', '4');
+    InstallCache nand;
+    REQUIRE(ContentManager::InstallContainer(nand.cache, container(newer), &VfsRawCopy, true) ==
+            ContentManager::InstallResult::Success);
+
+    CHECK(ContentManager::InstallContainer(nand.cache, container(older), &VfsRawCopy, true) ==
+          ContentManager::InstallResult::NewerInstalled);
+    CHECK(ContentManager::InstallContainer(nand.cache, container(newer), &VfsRawCopy, true) ==
+          ContentManager::InstallResult::NewerInstalled);
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x20000u);
+
+    // The other titles of the same file still install.
+    auto both = older;
+    const auto dlc = MakeInstallTitle(Dlc, TitleType::AOC, 0, 'c', '3');
+    both.insert(both.end(), dlc.begin(), dlc.end());
+    CHECK(ContentManager::InstallContainer(nand.cache, container(both), &VfsRawCopy, true) ==
+          ContentManager::InstallResult::Success);
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x20000u);
+    CHECK(nand.cache.HasEntry(Dlc, ContentRecordType::Data));
+
+    // An installed title that lost a file is not whole, so the same version installs again.
+    REQUIRE(nand.cache.Delete(Common::HexStringToArray<16>(std::string(32, '4'))));
+    CHECK_FALSE(nand.cache.GetCompleteVersion(Update));
+    CHECK(ContentManager::InstallContainer(nand.cache, container(newer), &VfsRawCopy, true) ==
+          ContentManager::InstallResult::Overwrite);
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x20000u);
+
+    // A file the player picks by hand may go back to an older version.
+    CHECK(ContentManager::InstallContainer(nand.cache, container(older), &VfsRawCopy) ==
+          ContentManager::InstallResult::Overwrite);
+    CHECK(nand.cache.GetCompleteVersion(Update) == 0x10000u);
+}
+
 TEST_CASE("Standalone non-bootable NCAs are not bootable game containers",
           "[core][file_sys]") {
     constexpr u64 Base = 0x0100ABCD00010000ULL;

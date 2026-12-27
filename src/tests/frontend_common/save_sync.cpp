@@ -4,6 +4,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -132,6 +133,81 @@ TEST_CASE("An upload that never arrived is not recorded", "[save_sync]") {
     REQUIRE(Read(phone.save / "a.dat") == "level 20");
     REQUIRE(phone.Run(false, 4000).action == Action::Upload);
     REQUIRE(Read(drive / TitleText / "save" / "a.dat") == "level 20");
+}
+
+TEST_CASE("A save that was not sent is remembered until it is", "[save_sync]") {
+    TempDir dir;
+    Machine pc{dir.path, dir.path / "drive", "PC", 'A'};
+    Machine phone{dir.path, dir.path / "drive", "Phone", 'B'};
+    Write(pc.save / "a.dat", "v1");
+    const auto pending = [](const Machine& machine) {
+        return PendingGames(machine.session.state_dir);
+    };
+
+    // The game starts and the PC loses power: nothing runs after it.
+    REQUIRE(pc.Run(true, 1000).action == Action::None);
+    Write(pc.save / "a.dat", "v2");
+    REQUIRE(pending(pc).size() == 1);
+    REQUIRE(pending(pc)[0].title_id == Title);
+    REQUIRE(pending(pc)[0].profile.folder == pc.session.profile.folder);
+    REQUIRE(pending(pc)[0].profile.uuid == pc.session.profile.uuid);
+    // Arnix sends it at its next start.
+    REQUIRE(pc.Run(false, 2000).action == Action::Upload);
+    REQUIRE(pending(pc).empty());
+    REQUIRE(Read(dir.path / "drive" / TitleText / "save" / "a.dat") == "v2");
+
+    // A shared folder that is not there keeps it waiting, and so does a copy that didn't arrive.
+    REQUIRE(pc.Run(true, 3000).action == Action::None);
+    Write(pc.save / "a.dat", "v3");
+    const auto drive = std::exchange(pc.session.sync_root, dir.path / "gone");
+    REQUIRE_FALSE(pc.Run(false, 4000).error.empty());
+    REQUIRE(pending(pc).size() == 1);
+    pc.session.sync_root = drive;
+    REQUIRE(pc.Run(false, 4100, Choice::Ask, false).action == Action::Upload);
+    REQUIRE(pending(pc).size() == 1);
+    REQUIRE(pc.Run(false, 4200).error.empty());
+    REQUIRE(pending(pc).empty());
+
+    // A conflict waits for the player.
+    REQUIRE(phone.Run(true, 5000).action == Action::Download);
+    REQUIRE(pc.Run(true, 5100).action == Action::None);
+    Write(phone.save / "a.dat", "phone");
+    Write(pc.save / "a.dat", "pc");
+    REQUIRE(phone.Run(false, 5200).action == Action::Upload);
+    REQUIRE(pc.Run(false, 5300).action == Action::Conflict);
+    REQUIRE(pending(pc).size() == 1);
+    REQUIRE(pc.Run(false, 5400, Choice::KeepMine).action == Action::Upload);
+    REQUIRE(pending(pc).empty());
+
+    // Nothing that is retried takes the other device's save: that waits for the game's start.
+    MarkPending(phone.session.state_dir, Title, phone.session.profile);
+    REQUIRE(phone.Run(false, 5500).action == Action::None);
+    REQUIRE(Read(phone.save / "a.dat") == "phone");
+    REQUIRE(pending(phone).empty());
+}
+
+TEST_CASE("A player who doesn't wait keeps the save of this device", "[save_sync]") {
+    TempDir dir;
+    Machine pc{dir.path, dir.path / "drive", "PC", 'A'};
+    Machine phone{dir.path, dir.path / "drive", "Phone", 'B'};
+    Write(pc.save / "a.dat", "v1");
+    REQUIRE(pc.Run(false, 1000).action == Action::Upload);
+    REQUIRE(phone.Run(true, 1100).action == Action::Download);
+    Write(pc.save / "a.dat", "v2");
+    REQUIRE(pc.Run(false, 1200).action == Action::Upload);
+
+    phone.session.guard = [](const std::function<void()>&) { return false; };
+    REQUIRE_FALSE(phone.Run(true, 1300).error.empty());
+    REQUIRE(Read(phone.save / "a.dat") == "v1");
+    int swaps = 0;
+    phone.session.guard = [&swaps](const std::function<void()>& swap) {
+        ++swaps;
+        swap();
+        return true;
+    };
+    REQUIRE(phone.Run(true, 1400).action == Action::Download);
+    REQUIRE(swaps == 1);
+    REQUIRE(Read(phone.save / "a.dat") == "v2");
 }
 
 TEST_CASE("Only the profile's own save syncs", "[save_sync]") {

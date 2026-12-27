@@ -31,6 +31,7 @@ enum class InstallResult {
     Failure,
     BaseInstallAttempted,
     PartialFailure, ///< Some titles of a container installed before a later one failed.
+    NewerInstalled, ///< The container has nothing newer than what is installed.
 };
 
 enum class GameVerificationResult {
@@ -97,6 +98,46 @@ inline bool HasInstalledDLC(Core::System& system, const u64 program_id) {
     const auto& fs_controller = system.GetFileSystemController();
     return std::ranges::any_of(GetAddOnContent(system, program_id),
                                [&](u64 title_id) { return IsInstalled(fs_controller, title_id); });
+}
+
+/**
+ * \brief Tells the newest version of a game that is there: its installed updates and the ones in
+ * the game and add-on folders, or the game itself
+ * \param content The content of every source
+ * \param program_id Program ID of the game
+ * \return The version, or nothing when an update is there whose version isn't known
+ */
+inline std::optional<u32> InstalledVersion(const FileSys::ContentProvider& content,
+                                           const u64 program_id) {
+    const u64 update_id = FileSys::GetUpdateTitleID(program_id);
+    u32 version = content.GetEntryVersion(program_id).value_or(0);
+    bool has_update = content.HasEntry(update_id, FileSys::ContentRecordType::Program);
+    u32 update = has_update ? content.GetEntryVersion(update_id).value_or(0) : 0;
+    if (const auto* const sources = content.AsUnion()) {
+        using Slot = FileSys::ContentProviderUnionSlot;
+        for (const Slot slot : {Slot::UserNAND, Slot::SDMC}) {
+            const auto* const source = sources->GetSlotProvider(slot);
+            if (source && source->HasEntry(update_id, FileSys::ContentRecordType::Program)) {
+                has_update = true;
+                update = (std::max)(update, source->GetEntryVersion(update_id).value_or(0));
+            }
+        }
+        const auto look_in = [&](const auto* source) {
+            if (source != nullptr) {
+                for (const auto& entry : source->ListUpdateVersions(update_id)) {
+                    has_update = true;
+                    update = (std::max)(update, entry.version);
+                }
+            }
+        };
+        look_in(sources->GetExternalProvider());
+        look_in(static_cast<const FileSys::ManualContentProvider*>(
+            sources->GetSlotProvider(Slot::FrontendManual)));
+    }
+    if (has_update && update == 0) {
+        return std::nullopt;
+    }
+    return (std::max)(version, update);
 }
 
 /**
@@ -188,7 +229,8 @@ inline bool RemoveMod(const Service::FileSystem::FileSystemController& fs_contro
  */
 inline InstallResult InstallContainer(FileSys::RegisteredCache& cache,
                                       const FileSys::VirtualFile& file,
-                                      const FileSys::VfsCopyFunction& copy) {
+                                      const FileSys::VfsCopyFunction& copy,
+                                      bool keep_newer = false) {
     if (file == nullptr) {
         return InstallResult::Failure;
     }
@@ -196,7 +238,7 @@ inline InstallResult InstallContainer(FileSys::RegisteredCache& cache,
     if (nsp == nullptr || nsp->IsExtractedType()) {
         return InstallResult::Failure;
     }
-    switch (cache.InstallEntry(*nsp, true, copy)) {
+    switch (cache.InstallEntry(*nsp, true, copy, keep_newer)) {
     case FileSys::InstallResult::Success:
         return InstallResult::Success;
     case FileSys::InstallResult::OverwriteExisting:
@@ -205,6 +247,8 @@ inline InstallResult InstallContainer(FileSys::RegisteredCache& cache,
         return InstallResult::BaseInstallAttempted;
     case FileSys::InstallResult::ErrorPartial:
         return InstallResult::PartialFailure;
+    case FileSys::InstallResult::NewerInstalled:
+        return InstallResult::NewerInstalled;
     default:
         return InstallResult::Failure;
     }
@@ -218,17 +262,19 @@ inline InstallResult InstallContainer(FileSys::RegisteredCache& cache,
  * \param callback Callback to report the progress of the installation. The first size_t
  * parameter is the total size of the virtual file and the second is the current progress. If you
  * return true to the callback, it will cancel the installation as soon as possible.
+ * \param keep_newer Leaves out titles that are installed in the same or a newer version
  * \return [InstallResult] representing how the installation finished
  */
 inline InstallResult InstallNSP(Core::System& system, FileSys::VfsFilesystem& vfs,
                                 const std::string& filename,
-                                const std::function<bool(size_t, size_t)>& callback) {
+                                const std::function<bool(size_t, size_t)>& callback,
+                                bool keep_newer = false) {
     const auto copy = [callback](const FileSys::VirtualFile& src, const FileSys::VirtualFile& dest,
                                  std::size_t block_size) {
         return FrontendCommon::CopyInstallFile(src, dest, block_size, callback);
     };
     return InstallContainer(*system.GetFileSystemController().GetUserNANDContents(),
-                            vfs.OpenFile(filename, FileSys::OpenMode::Read), copy);
+                            vfs.OpenFile(filename, FileSys::OpenMode::Read), copy, keep_newer);
 }
 
 /**

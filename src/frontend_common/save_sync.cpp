@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -120,7 +121,7 @@ std::optional<LocalState> Download(const Session& session, const fs::path& local
     }
     std::error_code ec;
     fs::create_directories(local_dir.parent_path(), ec);
-    if (!SaveBackups::ReplaceFolder(shared_save, local_dir, error)) {
+    if (!SaveBackups::ReplaceFolder(shared_save, local_dir, error, session.guard)) {
         return std::nullopt;
     }
     return LocalState{meta.hash, meta.updated_ms};
@@ -269,6 +270,36 @@ void BindProfile(const fs::path& state_dir, const std::string& folder) {
     std::ofstream(state_dir / "profile.txt", std::ios::trunc) << "profile=" << folder << "\n";
 }
 
+std::vector<Pending> PendingGames(const fs::path& state_dir) {
+    std::vector<Pending> games;
+    std::error_code ec;
+    for (auto it = fs::directory_iterator(state_dir / "pending", ec);
+         !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        const auto pairs = ReadPairs(it->path());
+        const std::string title = Value(pairs, "title");
+        const u64 title_id = std::strtoull(title.c_str(), nullptr, 16);
+        Profile profile{Value(pairs, "profile"), Value(pairs, "uuid")};
+        if (title_id != 0 && !profile.folder.empty()) {
+            games.push_back({title_id, std::move(profile)});
+        }
+    }
+    std::ranges::sort(games, {}, &Pending::title_id);
+    return games;
+}
+
+void MarkPending(const fs::path& state_dir, u64 title_id, const Profile& profile) {
+    std::error_code ec;
+    fs::create_directories(state_dir / "pending", ec);
+    std::ofstream(state_dir / "pending" / (TitleName(title_id) + ".txt"), std::ios::trunc)
+        << "title=" << TitleName(title_id) << "\nprofile=" << profile.folder
+        << "\nuuid=" << profile.uuid << "\n";
+}
+
+void ForgetPending(const fs::path& state_dir, u64 title_id) {
+    std::error_code ec;
+    fs::remove(state_dir / "pending" / (TitleName(title_id) + ".txt"), ec);
+}
+
 Result Sync(const Session& session, u64 title_id, bool starting, Choice choice) {
     struct Save {
         Kind kind{};
@@ -280,9 +311,14 @@ Result Sync(const Session& session, u64 title_id, bool starting, Choice choice) 
         bool chosen{};
     };
     Result result;
+    result.title_id = title_id;
+    result.starting = starting;
     std::error_code ec;
     if (title_id == 0 || session.profile.folder.empty()) {
         return result;
+    }
+    if (starting) {
+        MarkPending(session.state_dir, title_id, session.profile);
     }
     if (!fs::is_directory(session.sync_root, ec)) {
         // Never made here: while a cloud drive isn't mounted, that would start an empty one.
@@ -378,6 +414,10 @@ Result Sync(const Session& session, u64 title_id, bool starting, Choice choice) 
 void Commit(const Session& session, const Result& result) {
     for (const auto& [folder, state] : result.states) {
         WriteLocalState(session.state_dir, folder, state);
+    }
+    if (!result.starting && result.title_id != 0 && result.error.empty() &&
+        result.action != Action::Conflict) {
+        ForgetPending(session.state_dir, result.title_id);
     }
 }
 

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/common_types.h"
+#include "frontend_common/save_restore.h"
 
 /// Arnix: keeps one game's save the same on several devices (PC and Android) through a shared
 /// folder, such as a Google Drive folder synced by Drive for desktop on the PC.
@@ -68,6 +69,8 @@ struct Session {
     std::string device; ///< This device's name for the others
     u64 now_ms{};
     std::string stamp;  ///< Names this sync's backups; later ones sort after earlier ones
+    /// Around each moment a save of this device is replaced, for a player who won't wait for it
+    SaveBackups::SwapGuard guard{};
 };
 
 struct Result {
@@ -79,6 +82,8 @@ struct Result {
     std::vector<std::pair<std::string, LocalState>> states;
     /// The game folders of the sync root an upload wrote
     std::vector<std::string> uploaded;
+    u64 title_id{};
+    bool starting{};
 };
 
 /// Content hash of a save folder (FNV-1a 64 over sorted relative paths and bytes); empty for a
@@ -110,6 +115,18 @@ void WriteLocalState(const fs::path& state_dir, const std::string& folder,
 /// otherwise send its own save to the first one's phone. Empty when none was chosen yet.
 [[nodiscard]] std::string BoundProfile(const fs::path& state_dir);
 void BindProfile(const fs::path& state_dir, const std::string& folder);
+
+/// Games that were started and whose save the shared folder may not have yet: the game or the
+/// console crashed, or the folder could not be reached. Sync notes a game that starts and Commit
+/// forgets it once its save was sent, or did not change.
+struct Pending {
+    u64 title_id{};
+    Profile profile;
+};
+[[nodiscard]] std::vector<Pending> PendingGames(const fs::path& state_dir);
+/// For a save that changed without the game, as when an earlier one was put back.
+void MarkPending(const fs::path& state_dir, u64 title_id, const Profile& profile);
+void ForgetPending(const fs::path& state_dir, u64 title_id);
 
 /// Syncs a game's saves: before it starts only the other device's matter, after it stopped only
 /// this one's. A save that is replaced on either side is backed up on this device first. Record

@@ -103,6 +103,8 @@ public:
     bool IsPopulating() const;
     /// Arnix: whether the library lists at least one game.
     bool HasGames() const;
+    /// Arnix: the games whose updates come as a file of their own.
+    std::vector<u64> UpdatableGames() const;
     bool IsVerifyingVisibleRows() const;
 
     void PopulateAsync(QVector<UISettings::GameDir>& game_dirs);

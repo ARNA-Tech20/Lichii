@@ -778,6 +778,26 @@ void GameList::OnRowsReady() {
     QueueArtworkLookups();
 }
 
+std::vector<u64> GameList::UpdatableGames() const {
+    static const QStringList types{QStringLiteral("NSP"), QStringLiteral("NSZ"),
+                                   QStringLiteral("XCI"), QStringLiteral("XCZ"),
+                                   QStringLiteral("NCA"), QStringLiteral("NAX")};
+    std::vector<u64> games;
+    const std::function<void(const QStandardItem*)> visit = [&](const QStandardItem* parent) {
+        for (int row = 0; row < parent->rowCount(); ++row) {
+            const QStandardItem* item = parent->child(row);
+            if (item->data(GameListItem::TypeRole).value<GameListItemType>() ==
+                    GameListItemType::Game &&
+                types.contains(item->data(GameListItemPath::FileTypeRole).toString())) {
+                games.push_back(item->data(GameListItemPath::ProgramIdRole).toULongLong());
+            }
+            visit(item);
+        }
+    };
+    visit(item_model->invisibleRootItem());
+    return games;
+}
+
 QString GameList::GameTitle(u64 program_id) const {
     QString title;
     const std::function<void(const QStandardItem*)> visit = [&](const QStandardItem* parent) {

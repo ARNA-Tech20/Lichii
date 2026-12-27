@@ -55,6 +55,7 @@ TEST_CASE("Only the newest snapshots are kept", "[save_backup]") {
     const auto saves = dir.path / "save";
     Write(saves / "0" / "U" / "0100152000022000" / "a.dat", "a");
     for (int i = 0; i < 5; ++i) {
+        Write(saves / "0" / "U" / "0100152000022000" / "a.dat", "a" + std::to_string(i));
         (void)FrontendCommon::BackUpSaves(saves, 0x0100152000022000, "Game", dir.path / "b",
                                           "2026120" + std::to_string(i), 3);
     }
@@ -63,6 +64,27 @@ TEST_CASE("Only the newest snapshots are kept", "[save_backup]") {
     REQUIRE_FALSE(fs::exists(game / "20261201"));
     REQUIRE(fs::exists(game / "20261202"));
     REQUIRE(fs::exists(game / "20261204"));
+}
+
+TEST_CASE("A save that did not change makes no other snapshot", "[save_backup]") {
+    TempDir dir;
+    const auto saves = dir.path / "save";
+    const auto file = saves / "0" / "U" / "0100152000022000" / "a.dat";
+    const auto back_up = [&](const std::string& stamp) {
+        const auto result = FrontendCommon::BackUpSaves(saves, 0x0100152000022000, "Game",
+                                                        dir.path / "b", stamp);
+        REQUIRE(result.error.empty());
+        return !result.snapshot.empty();
+    };
+    Write(file, "level 1");
+    REQUIRE(back_up("20261227-100000"));
+    REQUIRE_FALSE(back_up("20261227-110000"));
+    Write(file, "level 2");
+    REQUIRE(back_up("20261227-120000"));
+    REQUIRE_FALSE(back_up("20261227-130000"));
+    // A save for another profile is new even where the first one is the same.
+    Write(saves / "0" / "V" / "0100152000022000" / "a.dat", "level 1");
+    REQUIRE(back_up("20261227-140000"));
 }
 
 TEST_CASE("A game without saves makes no snapshot", "[save_backup]") {

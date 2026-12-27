@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <cmath>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdio>
+#include <optional>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include <QButtonGroup>
@@ -59,6 +62,104 @@ bool Near(float a, float b) {
 
 /// Slider ranges, in hundredths: brightness, contrast, saturation, gamma.
 constexpr std::array<std::array<int, 2>, 4> SliderRange{{{-50, 50}, {50, 150}, {0, 200}, {50, 200}}};
+
+// The settings file has no way to list keys, so the keys in use are kept in one value.
+std::vector<std::string> KeysIn(QtConfig& config, const char* list) {
+    std::vector<std::string> keys;
+    std::istringstream in(config.ArnixValue(list));
+    for (std::string key; in >> key;) {
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+void SetListed(QtConfig& config, const char* list, const std::string& key,
+               const std::string& value) {
+    config.SetArnixValue(key, value);
+    auto keys = KeysIn(config, list);
+    const bool listed = std::ranges::find(keys, key) != keys.end();
+    if (value.empty() && listed) {
+        std::erase(keys, key);
+    } else if (!value.empty() && !listed) {
+        keys.push_back(key);
+    } else {
+        return;
+    }
+    std::string joined;
+    for (const auto& k : keys) {
+        joined += (joined.empty() ? "" : " ") + k;
+    }
+    config.SetArnixValue(list, joined);
+}
+
+std::vector<std::string> ColourKeys(QtConfig& config) {
+    return KeysIn(config, "colour_keys");
+}
+
+void SetColourValue(QtConfig& config, const std::string& key, const std::string& value) {
+    SetListed(config, "colour_keys", key, value);
+}
+
+void SetLookValue(QtConfig& config, const std::string& key, const std::string& value) {
+    SetListed(config, "look_keys", key, value);
+}
+
+/// A look as the settings keep it: "<on>=<preset>=<chain>". The chain is there too, as the player
+/// may have changed the preset's effects. Preset names have no '=' in them.
+std::string StoredLook(bool enabled, const std::string& preset, const std::string& chain) {
+    return fmt::format("{}={}={}", enabled ? 1 : 0, preset, chain);
+}
+
+std::optional<Effects> ReadStoredLook(const std::string& saved) {
+    const auto preset_at = saved.find('=');
+    const auto chain_at =
+        preset_at == std::string::npos ? preset_at : saved.find('=', preset_at + 1);
+    if (chain_at == std::string::npos) {
+        return std::nullopt;
+    }
+    return Effects{.own = true,
+                   .enabled = saved.starts_with('1'),
+                   .preset = saved.substr(preset_at + 1, chain_at - preset_at - 1),
+                   .chain = saved.substr(chain_at + 1)};
+}
+
+/// The names of the looks in the settings shared with Android
+constexpr std::array<std::pair<Look, std::string_view>, 4> SharedNames{{
+    {Look::Fast, "fast"},
+    {Look::Balanced, "balanced"},
+    {Look::Beautiful, "beautiful"},
+    {Look::Cartoon, "cartoon"},
+}};
+
+/// The chain of a look's preset, as the settings keep it
+std::string PresetChain(Look look) {
+    const auto* preset = VideoCore::FindFxPreset(PresetName(look));
+    if (preset == nullptr) {
+        VideoCore::ReloadFxPresetCatalog();
+        preset = VideoCore::FindFxPreset(PresetName(look));
+    }
+    return preset == nullptr
+               ? std::string{}
+               : VideoCore::SerializeFxChain(VideoCore::ParseFxChain(preset->chain));
+}
+
+std::string_view SharedName(const std::string& saved) {
+    const auto effects = ReadStoredLook(saved);
+    if (!effects) {
+        return CustomName;
+    }
+    if (!effects->enabled) {
+        return SharedNames[0].second;
+    }
+    for (const auto& [look, name] : SharedNames) {
+        if (look != Look::Fast && effects->preset == PresetName(look) &&
+            VideoCore::SerializeFxChain(VideoCore::ParseFxChain(effects->chain)) ==
+                PresetChain(look)) {
+            return name;
+        }
+    }
+    return CustomName;
+}
 
 } // Anonymous namespace
 
@@ -174,16 +275,14 @@ bool HasOwnLook(QtConfig& config, u64 title_id) {
 }
 
 void SaveOwnLook(QtConfig& config, u64 title_id) {
-    // "<on>=<preset>=<chain>", the chain too as the player may have changed the preset's effects.
-    // Preset names have no '=' in them.
     const Effects effects = Effects::Current();
-    config.SetArnixValue(LookKey(title_id), fmt::format("{}={}={}", effects.enabled ? 1 : 0,
-                                                        effects.preset, effects.chain));
+    SetLookValue(config, LookKey(title_id),
+                 StoredLook(effects.enabled, effects.preset, effects.chain));
 }
 
 void ClearOwnLook(QtConfig& config, u64 title_id) {
     if (HasOwnLook(config, title_id)) {
-        config.SetArnixValue(LookKey(title_id), {});
+        SetLookValue(config, LookKey(title_id), {});
     }
 }
 
@@ -193,17 +292,10 @@ void UseOwnLook(QtConfig& config, u64 title_id) {
         return;
     }
     const std::string saved = config.ArnixValue(LookKey(title_id));
-    const auto preset_at = saved.find('=');
-    const auto chain_at =
-        preset_at == std::string::npos ? preset_at : saved.find('=', preset_at + 1);
-    if (chain_at == std::string::npos) {
-        return;
+    SetLookValue(config, LookKey(title_id), saved); // Build 59 did not list them
+    if (const auto effects = ReadStoredLook(saved)) {
+        effects->Apply();
     }
-    Effects{.own = true,
-            .enabled = saved.starts_with('1'),
-            .preset = saved.substr(preset_at + 1, chain_at - preset_at - 1),
-            .chain = saved.substr(chain_at + 1)}
-        .Apply();
 }
 
 bool EffectsSetElsewhere(QtConfig& config, u64 title_id) {
@@ -246,38 +338,6 @@ Colour ColourFor(QtConfig& config, u64 title_id) {
     return Colour::Parse(config.ArnixValue(ColourKey(0)));
 }
 
-namespace {
-
-// The settings file has no way to list keys, so the colour keys in use are kept in one value.
-std::vector<std::string> ColourKeys(QtConfig& config) {
-    std::vector<std::string> keys;
-    std::istringstream in(config.ArnixValue("colour_keys"));
-    for (std::string key; in >> key;) {
-        keys.push_back(key);
-    }
-    return keys;
-}
-
-void SetColourValue(QtConfig& config, const std::string& key, const std::string& value) {
-    config.SetArnixValue(key, value);
-    auto keys = ColourKeys(config);
-    const bool listed = std::ranges::find(keys, key) != keys.end();
-    if (value.empty() && listed) {
-        std::erase(keys, key);
-    } else if (!value.empty() && !listed) {
-        keys.push_back(key);
-    } else {
-        return;
-    }
-    std::string joined;
-    for (const auto& k : keys) {
-        joined += (joined.empty() ? "" : " ") + k;
-    }
-    config.SetArnixValue("colour_keys", joined);
-}
-
-} // Anonymous namespace
-
 void SaveColour(QtConfig& config, u64 title_id, const Colour& colour) {
     SetColourValue(config, ColourKey(title_id), colour.Serialize());
 }
@@ -300,6 +360,46 @@ void ReplaceColours(QtConfig& config, const std::map<std::string, std::string>& 
     }
     for (const auto& [key, value] : colours) {
         SetColourValue(config, key, value);
+    }
+}
+
+std::map<std::string, std::string> AllLooks(QtConfig& config) {
+    std::map<std::string, std::string> looks;
+    for (const auto& key : KeysIn(config, "look_keys")) {
+        if (const std::string saved = config.ArnixValue(key); !saved.empty()) {
+            looks.emplace(key, SharedName(saved));
+        }
+    }
+    return looks;
+}
+
+void ReplaceLooks(QtConfig& config, const std::map<std::string, std::string>& looks,
+                  const std::map<std::string, std::string>& before) {
+    const auto mine = AllLooks(config);
+    const auto name_in = [](const std::map<std::string, std::string>& names,
+                            const std::string& key) {
+        const auto it = names.find(key);
+        return it == names.end() ? std::string{} : it->second;
+    };
+    for (const auto& [key, name] : mine) {
+        if (!looks.contains(key) && (name != CustomName || before.contains(key))) {
+            SetLookValue(config, key, {});
+        }
+    }
+    for (const auto& [key, name] : looks) {
+        const std::string now = name_in(mine, key);
+        if (now == name || (now == CustomName && name_in(before, key) == name)) {
+            continue;
+        }
+        const auto known = std::ranges::find(SharedNames, name,
+                                             &std::pair<Look, std::string_view>::second);
+        if (known == SharedNames.end()) {
+            continue;
+        }
+        const Look look = known->first;
+        SetLookValue(config, key,
+                     StoredLook(look != Look::Fast, std::string{PresetName(look)},
+                                look == Look::Fast ? std::string{} : PresetChain(look)));
     }
 }
 

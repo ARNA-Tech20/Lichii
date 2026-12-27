@@ -100,6 +100,33 @@ TEST_CASE("A backup from an older build goes to the profile's save", "[save_rest
     REQUIRE(Read(mine / "slot" / "a.dat") == "older build");
 }
 
+TEST_CASE("A backup goes to the profile of a new installation", "[save_restore]") {
+    TempDir dir;
+    const auto saves = dir.path / "save";
+    const std::string old_profile(32, 'A');
+    const std::string new_profile(32, 'B');
+    const auto mine = saves / "0000000000000000" / new_profile / TitleText;
+    const auto known = [&](const std::string& folder) { return folder == new_profile; };
+    const auto backup = dir.path / "auto" / "Game [0100152000022000]" / "20261227-100000";
+    SECTION("From the older save layout") {
+        Write(backup / "0000000000000000" / old_profile / TitleText / "a.dat", "kept");
+    }
+    SECTION("From the newer save layout") {
+        Write(backup / "account" / old_profile / TitleText / "0" / "a.dat", "kept");
+    }
+    Write(backup / "0000000000000000" / std::string(32, '0') / TitleText / "b.dat", "console");
+    const auto entries = SaveBackups::List({}, dir.path / "auto");
+    REQUIRE(entries.size() == 1);
+    std::string error;
+    REQUIRE(SaveBackups::Restore(entries[0], saves, mine, dir.path / "sync", "20261227-110000",
+                                 error, known));
+    REQUIRE(Read(mine / "a.dat") == "kept");
+    REQUIRE(Read(saves / "0000000000000000" / std::string(32, '0') / TitleText / "b.dat") ==
+            "console");
+    REQUIRE_FALSE(fs::exists(saves / "0000000000000000" / old_profile));
+    REQUIRE_FALSE(fs::exists(saves / "account" / old_profile));
+}
+
 TEST_CASE("Only the newest backups of a game are kept", "[save_restore]") {
     TempDir dir;
     const auto saves = dir.path / "save";

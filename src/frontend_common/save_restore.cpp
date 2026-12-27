@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <cstdlib>
 #include <string_view>
@@ -93,7 +94,8 @@ std::vector<fs::path> SavesIn(const fs::path& snapshot, u64 title_id) {
 
 } // namespace
 
-bool ReplaceFolder(const fs::path& from, const fs::path& to, std::string& error) {
+bool ReplaceFolder(const fs::path& from, const fs::path& to, std::string& error,
+                   const SwapGuard& guard) {
     std::error_code ec;
     const fs::path staging = WithSuffix(to, StagedSuffix);
     fs::remove_all(staging, ec);
@@ -106,24 +108,35 @@ bool ReplaceFolder(const fs::path& from, const fs::path& to, std::string& error)
         return false;
     }
     const fs::path old = WithSuffix(to, ReplacedSuffix);
-    fs::remove_all(old, ec);
-    if (fs::exists(to, ec)) {
-        fs::rename(to, old, ec);
-        if (ec) {
-            error = fmt::format("the old save could not be moved away: {}", ec.message());
-            fs::remove_all(staging, ec);
-            return false;
+    bool swapped = false;
+    const auto swap = [&] {
+        std::error_code swap_error;
+        fs::remove_all(old, swap_error);
+        if (fs::exists(to, swap_error)) {
+            fs::rename(to, old, swap_error);
+            if (swap_error) {
+                error = fmt::format("the old save could not be moved away: {}",
+                                    swap_error.message());
+                return;
+            }
         }
+        fs::rename(staging, to, swap_error);
+        if (swap_error) {
+            error = fmt::format("the new save could not be put in place: {}",
+                                swap_error.message());
+            std::error_code ignored;
+            fs::rename(old, to, ignored); // Put the previous save back
+            return;
+        }
+        swapped = true;
+    };
+    if (!guard) {
+        swap();
+    } else if (!guard(swap)) {
+        error = "the game started before the shared save arrived";
     }
-    fs::rename(staging, to, ec);
-    if (ec) {
-        error = fmt::format("the new save could not be put in place: {}", ec.message());
-        std::error_code ignored;
-        fs::rename(old, to, ignored); // Put the previous save back
-        return false;
-    }
-    fs::remove_all(old, ec);
-    return true;
+    fs::remove_all(swapped ? old : staging, ec);
+    return swapped;
 }
 
 void RecoverInterrupted(const fs::path& dir) {
@@ -214,7 +227,8 @@ std::vector<Entry> List(const fs::path& sync_backups, const fs::path& auto_backu
 }
 
 bool Restore(const Entry& entry, const fs::path& save_root, const fs::path& default_dir,
-             const fs::path& backups, const std::string& stamp, std::string& error) {
+             const fs::path& backups, const std::string& stamp, std::string& error,
+             const std::function<bool(const std::string&)>& is_profile) {
     const std::vector<fs::path> saves = SavesIn(entry.path, entry.title_id);
     const auto put_back = [&](const fs::path& from, const fs::path& to) {
         std::error_code ec;
@@ -226,8 +240,25 @@ bool Restore(const Entry& entry, const fs::path& save_root, const fs::path& defa
         return put_back(entry.path, default_dir);
     }
     bool restored = false;
+    bool moved = false;
     for (const fs::path& save : saves) {
-        if (*save.begin() == fs::path("cache")) {
+        const fs::path top = *save.begin();
+        if (top == fs::path("cache")) {
+            continue;
+        }
+        // 0000000000000000/<profile>/<title>, or account/<profile>/<title>/0 in the newer layout
+        const std::string owner = Utf8(*std::next(save.begin()));
+        const bool of_profile = top == fs::path("account") ||
+                                (top == fs::path("0000000000000000") &&
+                                 owner.find_first_not_of('0') != std::string::npos);
+        if (!moved && of_profile && is_profile && !is_profile(owner)) {
+            const fs::path from = entry.path / save;
+            std::error_code ec;
+            const bool newer = top == fs::path("account") && fs::is_directory(from / "0", ec);
+            if (!put_back(newer ? from / "0" : from, default_dir)) {
+                return false;
+            }
+            moved = restored = true;
             continue;
         }
         if (!put_back(entry.path / save, save_root / save)) {

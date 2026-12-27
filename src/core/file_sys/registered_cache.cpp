@@ -847,11 +847,12 @@ InstallResult RegisteredCache::InstallEntry(const XCI& xci, bool overwrite_if_ex
 }
 
 InstallResult RegisteredCache::InstallEntry(const NSP& nsp, bool overwrite_if_exists,
-                                            const VfsCopyFunction& copy) {
+                                            const VfsCopyFunction& copy, bool keep_newer) {
     // A container can carry several titles, as a card image holds its game with an update and
     // DLC: each has its own metadata NCA. The base game is not installed; the others are.
     bool has_meta = false;
     bool base_skipped = false;
+    bool newer_kept = false;
     bool installed = false;
     bool overwritten = false;
     for (const auto& nca : nsp.GetNCAsCollapsed()) {
@@ -859,7 +860,7 @@ InstallResult RegisteredCache::InstallEntry(const NSP& nsp, bool overwrite_if_ex
             continue;
         }
         has_meta = true;
-        const auto result = InstallMeta(nsp, *nca, overwrite_if_exists, copy);
+        const auto result = InstallMeta(nsp, *nca, overwrite_if_exists, copy, keep_newer);
         switch (result) {
         case InstallResult::Success:
             installed = true;
@@ -870,6 +871,9 @@ InstallResult RegisteredCache::InstallEntry(const NSP& nsp, bool overwrite_if_ex
             break;
         case InstallResult::ErrorBaseInstall:
             base_skipped = true;
+            break;
+        case InstallResult::NewerInstalled:
+            newer_kept = true;
             break;
         default:
             if (installed) {
@@ -889,13 +893,16 @@ InstallResult RegisteredCache::InstallEntry(const NSP& nsp, bool overwrite_if_ex
         return InstallResult::ErrorMetaFailed;
     }
     if (!installed) {
-        return base_skipped ? InstallResult::ErrorBaseInstall : InstallResult::ErrorMetaFailed;
+        return newer_kept     ? InstallResult::NewerInstalled
+               : base_skipped ? InstallResult::ErrorBaseInstall
+                              : InstallResult::ErrorMetaFailed;
     }
     return overwritten ? InstallResult::OverwriteExisting : InstallResult::Success;
 }
 
 InstallResult RegisteredCache::InstallMeta(const NSP& nsp, const NCA& meta_nca,
-                                           bool overwrite_if_exists, const VfsCopyFunction& copy) {
+                                           bool overwrite_if_exists, const VfsCopyFunction& copy,
+                                           bool keep_newer) {
     const auto meta_id_raw = meta_nca.GetName().substr(0, 32);
     const auto meta_id_data = Common::HexStringToArray<16>(meta_id_raw);
 
@@ -924,38 +931,70 @@ InstallResult RegisteredCache::InstallMeta(const NSP& nsp, const NCA& meta_nca,
     if (title_id == GetBaseTitleID(title_id) && version == 0) {
         return InstallResult::ErrorBaseInstall;
     }
-
-    const auto result = RemoveExistingEntry(title_id);
-
-    // Install Metadata File
-    const auto meta_result = RawInstallNCA(meta_nca, copy, overwrite_if_exists, meta_id_data);
-    if (meta_result != InstallResult::Success) {
-        return meta_result;
+    if (const auto there = GetCompleteVersion(title_id); keep_newer && there && *there >= version) {
+        LOG_INFO(Loader, "{:016X} v{} is left out: v{} is installed", title_id, version, *there);
+        return InstallResult::NewerInstalled;
     }
 
-    // Install all the other NCAs
+    // Arnix: the installed title stays as it is until all of the new one has arrived, so that a
+    // damaged file, a full disk or a crash does not cost the player the update they had.
+    struct Content {
+        std::shared_ptr<NCA> nca;
+        const ContentRecord* record;
+        bool other_program; ///< For another program of a multi-program application
+    };
+    std::vector<Content> contents;
     for (const auto& record : cnmt.GetContentRecords()) {
         // Ignore DeltaFragments, they are not useful to us
         if (record.type == ContentRecordType::DeltaFragment) {
             continue;
         }
-        const auto nca = GetNCAFromNSPForID(nsp, record.nca_id);
+        auto nca = GetNCAFromNSPForID(nsp, record.nca_id);
         if (nca == nullptr) {
+            LOG_ERROR(Loader, "The container of {:016X} v{} lacks {}", title_id, version,
+                      Common::HexToString(record.nca_id));
             return InstallResult::ErrorCopyFailed;
         }
-        if (nca->GetStatus() == Loader::ResultStatus::ErrorMissingBKTRBaseRomFS &&
-            nca->GetTitleId() != title_id) {
-            // Create fake cnmt for patch to multiprogram application
-            const auto sub_nca_result =
-                InstallEntry(*nca, cnmt.GetHeader(), record, overwrite_if_exists, copy);
-            if (sub_nca_result != InstallResult::Success) {
-                return sub_nca_result;
+        const bool other_program =
+            nca->GetStatus() == Loader::ResultStatus::ErrorMissingBKTRBaseRomFS &&
+            nca->GetTitleId() != title_id;
+        contents.push_back({std::move(nca), &record, other_program});
+    }
+    std::vector<NcaID> added;
+    std::vector<NcaID> kept;
+    const auto put = [&](const NCA& nca, const NcaID& id) {
+        const bool replaces = GetFileAtID(id) != nullptr;
+        const auto nca_result = RawInstallNCA(nca, copy, overwrite_if_exists, id);
+        if (nca_result == InstallResult::Success) {
+            kept.push_back(id);
+            if (!replaces) {
+                added.push_back(id);
             }
-            continue;
+        } else {
+            for (const auto& added_id : added) {
+                Delete(added_id);
+            }
         }
-        const auto nca_result = RawInstallNCA(*nca, copy, overwrite_if_exists, record.nca_id);
-        if (nca_result != InstallResult::Success) {
+        return nca_result;
+    };
+    for (const auto& content : contents) {
+        if (const auto nca_result = put(*content.nca, content.record->nca_id);
+            nca_result != InstallResult::Success) {
             return nca_result;
+        }
+    }
+    // The metadata makes it an installed title, so it comes last.
+    if (const auto meta_result = put(meta_nca, meta_id_data);
+        meta_result != InstallResult::Success) {
+        return meta_result;
+    }
+    // Now the old title goes, except for what the new one uses too.
+    const auto result = RemoveExistingEntry(title_id, kept);
+    for (const auto& content : contents) {
+        // Create fake cnmt for patch to multiprogram application
+        if (content.other_program &&
+            !RawInstallMeta(MakeProgramMeta(*content.nca, cnmt.GetHeader(), *content.record))) {
+            return InstallResult::ErrorMetaFailed;
         }
     }
 
@@ -964,6 +1003,20 @@ InstallResult RegisteredCache::InstallMeta(const NSP& nsp, const NCA& meta_nca,
         return InstallResult::OverwriteExisting;
     }
     return InstallResult::Success;
+}
+
+std::optional<u32> RegisteredCache::GetCompleteVersion(u64 title_id) const {
+    const auto installed = meta.find(title_id);
+    if (installed == meta.end() || !meta_id.contains(title_id) ||
+        GetFileAtID(meta_id.at(title_id)) == nullptr) {
+        return std::nullopt;
+    }
+    const auto& records = installed->second.GetContentRecords();
+    const bool complete = std::ranges::all_of(records, [this](const ContentRecord& record) {
+        return record.type == ContentRecordType::DeltaFragment ||
+               GetFileAtID(record.nca_id) != nullptr;
+    });
+    return complete ? std::make_optional(installed->second.GetTitleVersion()) : std::nullopt;
 }
 
 InstallResult RegisteredCache::InstallEntry(const NCA& nca, TitleType type,
@@ -999,9 +1052,8 @@ InstallResult RegisteredCache::InstallEntry(const NCA& nca, TitleType type,
     return RawInstallNCA(nca, copy, overwrite_if_exists, c_rec.nca_id);
 }
 
-InstallResult RegisteredCache::InstallEntry(const NCA& nca, const CNMTHeader& base_header,
-                                            const ContentRecord& base_record,
-                                            bool overwrite_if_exists, const VfsCopyFunction& copy) {
+CNMT RegisteredCache::MakeProgramMeta(const NCA& nca, const CNMTHeader& base_header,
+                                      const ContentRecord& base_record) {
     const CNMTHeader header{
         .title_id = nca.GetTitleId(),
         .title_version = base_header.title_version,
@@ -1017,17 +1069,29 @@ InstallResult RegisteredCache::InstallEntry(const NCA& nca, const CNMTHeader& ba
         .reserved3 = {},
     };
     const OptionalHeader opt_header{0, 0};
-    const CNMT new_cnmt(header, opt_header, {base_record}, {});
-    if (!RawInstallMeta(new_cnmt)) {
+    return CNMT(header, opt_header, {base_record}, {});
+}
+
+InstallResult RegisteredCache::InstallEntry(const NCA& nca, const CNMTHeader& base_header,
+                                            const ContentRecord& base_record,
+                                            bool overwrite_if_exists, const VfsCopyFunction& copy) {
+    if (!RawInstallMeta(MakeProgramMeta(nca, base_header, base_record))) {
         return InstallResult::ErrorMetaFailed;
     }
     return RawInstallNCA(nca, copy, overwrite_if_exists, base_record.nca_id);
 }
 
 bool RegisteredCache::RemoveExistingEntry(u64 title_id) const {
+    return RemoveExistingEntry(title_id, {});
+}
+
+bool RegisteredCache::RemoveExistingEntry(u64 title_id, std::span<const NcaID> kept) const {
     bool removed_data = false;
 
-    const auto delete_nca = [this](const NcaID& id) {
+    const auto delete_nca = [this, kept](const NcaID& id) {
+        if (std::ranges::find(kept, id) != kept.end()) {
+            return true;
+        }
         const auto path = GetRelativePathFromNcaID(id, false, true, false);
 
         const bool isFile = dir->GetFileRelative(path) != nullptr;
@@ -1133,25 +1197,33 @@ InstallResult RegisteredCache::RawInstallNCA(const NCA& nca, const VfsCopyFuncti
         return InstallResult::ErrorAlreadyExists;
     }
 
-    if (GetFileAtID(id) != nullptr) {
-        LOG_WARNING(Loader, "Overwriting existing NCA...");
-        VirtualDir c_dir;
-        { c_dir = dir->GetFileRelative(path)->GetContainingDirectory(); }
-        c_dir->DeleteFile(Common::FS::GetFilename(path));
-    }
-
-    auto out = dir->CreateFileRelative(path);
+    // Arnix: the copy only gets its name once it is whole, so that a half-written file never
+    // passes for an installed one and what is there stays until then.
+    const std::string part = path + ".part";
+    auto out = dir->CreateFileRelative(part);
     if (out == nullptr) {
         return InstallResult::ErrorCopyFailed;
     }
-    if (!copy(in, out, VFS_RC_LARGE_COPY_BLOCK)) {
-        const auto parent = out->GetContainingDirectory();
+    const auto parent = out->GetContainingDirectory();
+    const auto drop_part = [&] {
         out->Resize(0);
         out.reset();
         if (parent) {
-            parent->DeleteFile(Common::FS::GetFilename(path));
+            parent->DeleteFile(Common::FS::GetFilename(part));
         }
         return InstallResult::ErrorCopyFailed;
+    };
+    if (!copy(in, out, VFS_RC_LARGE_COPY_BLOCK)) {
+        return drop_part();
+    }
+    if (GetFileAtID(id) != nullptr) {
+        LOG_WARNING(Loader, "Overwriting existing NCA...");
+        if (!Delete(id)) {
+            return drop_part();
+        }
+    }
+    if (!out->Rename(Common::FS::GetFilename(path))) {
+        return drop_part();
     }
     return InstallResult::Success;
 }

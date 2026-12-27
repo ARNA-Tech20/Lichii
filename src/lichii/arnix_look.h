@@ -9,6 +9,7 @@
 #include <array>
 #include <map>
 #include <string>
+#include <string_view>
 
 #include <QString>
 
@@ -92,6 +93,15 @@ void ClearOwnColour(QtConfig& config, u64 title_id);
 std::map<std::string, std::string> AllColours(QtConfig& config);
 /// Replaces every saved colour with these.
 void ReplaceColours(QtConfig& config, const std::map<std::string, std::string>& colours);
+
+/// The looks that games have of their own by key ("look_<id>"), with the names Android knows them
+/// by too: fast, balanced, beautiful and cartoon, or CustomName for the player's own effects.
+std::map<std::string, std::string> AllLooks(QtConfig& config);
+/// Gives the games these looks. A Custom one stays unless its name differs from the one in
+/// `before`, as it was when the looks were last shared.
+void ReplaceLooks(QtConfig& config, const std::map<std::string, std::string>& looks,
+                  const std::map<std::string, std::string>& before);
+inline constexpr std::string_view CustomName = "custom";
 
 /// Look & Colour: picks a look and sets the colour live while a game runs.
 class LookDialog final : public Spotlight::Dialog {
