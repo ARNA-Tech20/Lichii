@@ -1268,7 +1268,7 @@ jobs:
   android:
     name: Android binary
     needs: prepare-release
-    if: needs.prepare-release.outputs.build == 'true'
+    if: ${{ !inputs.nightly && !inputs.pgo_train }}
     uses: ./.github/workflows/arnix-android.yml
     secrets: inherit
 
