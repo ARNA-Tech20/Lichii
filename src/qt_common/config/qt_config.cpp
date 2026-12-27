@@ -111,6 +111,9 @@ std::string QtConfig::ArnixValue(const std::string& key) {
 }
 
 void QtConfig::SetArnixValue(const std::string& key, const std::string& value) {
+    if (ArnixValue(key) == value) {
+        return;
+    }
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
     WriteStringSetting("arnix_" + key, FrontendCommon::IniText::Encode(value));
     EndGroup();
