@@ -8,8 +8,8 @@ QLabel[hint="true"] { font: 400 13px "Lexend"; color: #9effffff; }
 QPushButton[pill="true"] { font: 600 13px "Lexend"; min-height: 34px; max-height: 34px; padding: 0 13px;
                            border-radius: 17px; background: #14ffffff; border: none; color: #ffffff; }
 QPushButton[pill="true"]:hover { background: #1fffffff; }
-QPushButton[pill="true"][kind="destructive"] { background: #1f5eead4; color: #5eead4; }
-QPushButton[pill="true"][kind="destructive"]:hover { background: #2e5eead4; }
+QPushButton[pill="true"][kind="destructive"] { background: #1fff8a80; color: #ff8a80; }
+QPushButton[pill="true"][kind="destructive"]:hover { background: #2eff8a80; }
 QPushButton[pill="true"]:disabled { color: #73ffffff; background: #0dffffff; }
 QComboBox { min-height: 34px; max-height: 34px; border-radius: 12px; }
 QTreeView#binding_list { background: #0dffffff; border: 1px solid #14ffffff; border-radius: 18px; padding: 0;
