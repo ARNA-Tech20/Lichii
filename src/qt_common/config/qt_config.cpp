@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "common/logging.h"
+#include "frontend_common/ini_text.h"
 #include "input_common/main.h"
 #include "qt_config.h"
 #include "uisettings.h"
@@ -106,12 +107,12 @@ std::string QtConfig::ArnixValue(const std::string& key) {
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
     std::string value = ReadStringSetting("arnix_" + key);
     EndGroup();
-    return value;
+    return FrontendCommon::IniText::Decode(value);
 }
 
 void QtConfig::SetArnixValue(const std::string& key, const std::string& value) {
     BeginGroup(Settings::TranslateCategory(Settings::Category::Ui));
-    WriteStringSetting("arnix_" + key, value);
+    WriteStringSetting("arnix_" + key, FrontendCommon::IniText::Encode(value));
     EndGroup();
     WriteToIni(); // Arnix values change rarely; keep them if the app is killed
 }

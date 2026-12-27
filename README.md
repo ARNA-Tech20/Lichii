@@ -18,11 +18,13 @@ It keeps Lichii's emulator core and adds:
 - **An Arnix page** in Settings (also *Tools > Arnix*) with everything below, in English and Malay.
 - **Optimize for Low-End PC**: applies the recommended settings, renders at 0.75x with FSR upscaling and turns off anti-aliasing. Undo it with *Help > Restore My Previous Settings*.
 - **Auto-tune**: learns a resolution for each game from its FPS, on PC and Android, and only keeps a lower one when it helped.
-- **Save Sync**: saves, settings and shader caches travel between PCs and phones through a folder that a cloud or sync app shares (Google Drive for desktop, OneDrive, Syncthing, a network share). On a phone, let a sync app keep an ordinary folder the same: Google Drive does not offer its folders to other apps.
+- **Save Sync**: saves, settings and shader caches travel between PCs and phones through a folder that a cloud or sync app shares (Google Drive for desktop, OneDrive, Syncthing, a network share). On a phone, let a sync app keep an ordinary folder the same: Google Drive does not offer its folders to other apps. A save that could not be sent is sent later by itself.
+- **Automatic Save Backup**: the newest 10 saves of each game, on PC and Android, in a folder of your choice.
 - **Restore a Save**: goes back to a save that Save Sync replaced or the automatic backup kept.
 - **Looks**: one-click Fast, Balanced, Beautiful and Cartoon looks and colours, for each game or all of them.
 - **For handhelds**: battery saver, a safe start after a crash, and a stutter report that names the cause.
-- **Updates & DLC folder**: installs the updates and DLC you dumped yourself.
+- **Updates & DLC folder**: installs the updates and DLC you dumped yourself, and never an older version over a newer one.
+- **Newer game versions**: tells you which games in your library have a newer version, from a [public list](https://github.com/16BitWonder/nx-versions) that is fetched whole. Arnix does not download game updates.
 - **Updates from this fork**: the built-in update checker reads this repository's releases, on a Stable or a Test channel.
 
 Arnix is not affiliated with Nintendo or with the Lichii project. It ships no games, keys or firmware.

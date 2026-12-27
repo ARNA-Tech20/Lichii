@@ -1,40 +1,40 @@
 {
-  "summary": "Save lebih selamat dan boleh dipulihkan, gaya disimpan bagi setiap game, shader dikongsi antara GPU berbeza, satu halaman Arnix dalam Settings, dan Bahasa Melayu untuk bahagian Arnix.",
+  "summary": "Arnix memberitahu apabila game anda ada versi baharu, save yang tidak sempat dihantar akan dihantar sendiri, dan update tidak lagi merosakkan versi yang sudah dipasang.",
   "changes": [
     {
-      "icon": "download",
-      "title": "Save Sync yang tidak kehilangan save",
-      "body": "Save hanya dikira sudah disamakan selepas ia benar-benar sampai ke folder kongsi. Jika muat naik gagal, save lama tidak lagi menggantikan yang baharu. Hanya save profil anda disamakan, bukan cache atau save profil lain, dan game yang dibuka terus daripada fail juga disamakan."
+      "icon": "globe",
+      "title": "Versi baharu game dikesan sendiri",
+      "body": "Arnix membandingkan game anda dengan senarai versi awam sekali sehari dan memberitahu apabila ada yang lebih baharu. Senarai penuh ada di Tools → Arnix pada PC dan Settings → Arnix pada Android. Maklumat game anda tidak dihantar. Arnix tidak memuat turun update: kemas kini pada Switch anda, dump, dan letak dalam folder update. Game Switch 2 tiada dalam senarai itu."
     },
     {
       "icon": "clock",
-      "title": "Pulihkan save lama",
-      "body": "Pilih game dan tarikh, dan save itu kembali. Save yang ada sekarang disalin dahulu. Ada pada PC (Tools → Arnix) dan Android (Settings → Arnix)."
-    },
-    {
-      "icon": "image",
-      "title": "Gaya bagi setiap game",
-      "body": "Pantas, Seimbang, Cantik atau Kartun kini boleh disimpan untuk satu game sahaja pada PC, seperti warna. Jika HDR hidup, Arnix memberitahu bahawa gaya dan warna tidak digunakan. Pada Android, Cancel kini mengembalikan kesan tersuai anda dan dialog boleh ditatal."
+      "title": "Save yang tidak sempat dihantar",
+      "body": "Jika game terhenti, bateri habis atau folder kongsi tidak dapat dicapai, Arnix menghantar save itu sendiri kemudian. Sync Sekarang menghantarnya serta-merta. Pada PC, folder kongsi yang perlahan tidak lagi membekukan tetingkap, dan anda boleh mula tanpa menunggu."
     },
     {
       "icon": "layers",
-      "title": "Shader untuk semua PC anda",
-      "body": "Shader yang siap pada satu PC kini dikongsi dengan PC lain walaupun kad grafiknya berbeza, contohnya AMD dan NVIDIA."
+      "title": "Salinan save automatik pada Android",
+      "body": "Setiap kali game dihentikan, savenya disalin jika berubah: 10 yang terbaru bagi setiap game. Pilih satu folder supaya salinan itu kekal walaupun Arnix dipasang semula, dan Pulihkan Save akan membacanya."
+    },
+    {
+      "icon": "download",
+      "title": "Folder update yang lebih selamat",
+      "body": "Versi lama tidak lagi menggantikan versi baharu. Update yang gagal tidak menghilangkan yang sudah dipasang dan akan dicuba lagi. Game boleh dimulakan semasa update sedang dipasang."
+    },
+    {
+      "icon": "image",
+      "title": "Gaya game pada PC dan telefon",
+      "body": "Pantas, Seimbang, Cantik atau Kartun yang dipilih untuk satu game kini sama pada PC dan Android melalui Save Sync. Setiap tetapan kongsi digabungkan satu demi satu, jadi satu peranti tidak lagi memadam tetapan peranti lain."
     },
     {
       "icon": "apps",
-      "title": "Halaman Arnix",
-      "body": "Semua ciri Arnix ada pada satu halaman dalam Settings dan satu menu di bawah Tools. Mesej Arnix kini kelihatan dalam skrin penuh, Big Picture dan library."
-    },
-    {
-      "icon": "globe",
-      "title": "Bahasa Melayu",
-      "body": "Bahagian Arnix kini dalam Bahasa Melayu pada PC dan Android. Pilih Melayu dalam Settings → General, atau dalam tetapan bahasa aplikasi pada Android. Bahagian lain kekal dalam bahasa Inggeris."
+      "title": "Kurang muat naik",
+      "body": "Shader yang dikongsi antara PC kini dihantar sebagai bahagian kecil yang baharu sahaja, bukan keseluruhan fail setiap kali."
     },
     {
       "icon": "gamepad",
       "title": "Enjin terkini daripada Lichii",
-      "body": "Semua perubahan Lichii sehingga 27 Disember digabungkan, termasuk pembaikan untuk Pokémon Sword dan Shield yang beku semasa menyimpan, Super Mario Galaxy 2, Super Mario Party Jamboree dan Ocarina of Time."
+      "body": "8 perubahan Lichii digabungkan, kebanyakannya untuk kad grafik NVIDIA, Kirby Air Riders, Ocarina of Time dan Donkey Kong Bananza."
     }
   ]
 }

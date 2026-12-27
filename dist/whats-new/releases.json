@@ -430,6 +430,48 @@
     ]
   },
   {
+    "build": 59,
+    "date": "2026-12-27",
+    "summary": "Save lebih selamat dan boleh dipulihkan, gaya disimpan bagi setiap game, shader dikongsi antara GPU berbeza, satu halaman Arnix dalam Settings, dan Bahasa Melayu untuk bahagian Arnix.",
+    "changes": [
+      {
+        "icon": "download",
+        "title": "Save Sync yang tidak kehilangan save",
+        "body": "Save hanya dikira sudah disamakan selepas ia benar-benar sampai ke folder kongsi. Jika muat naik gagal, save lama tidak lagi menggantikan yang baharu. Hanya save profil anda disamakan, bukan cache atau save profil lain, dan game yang dibuka terus daripada fail juga disamakan."
+      },
+      {
+        "icon": "clock",
+        "title": "Pulihkan save lama",
+        "body": "Pilih game dan tarikh, dan save itu kembali. Save yang ada sekarang disalin dahulu. Ada pada PC (Tools → Arnix) dan Android (Settings → Arnix)."
+      },
+      {
+        "icon": "image",
+        "title": "Gaya bagi setiap game",
+        "body": "Pantas, Seimbang, Cantik atau Kartun kini boleh disimpan untuk satu game sahaja pada PC, seperti warna. Jika HDR hidup, Arnix memberitahu bahawa gaya dan warna tidak digunakan. Pada Android, Cancel kini mengembalikan kesan tersuai anda dan dialog boleh ditatal."
+      },
+      {
+        "icon": "layers",
+        "title": "Shader untuk semua PC anda",
+        "body": "Shader yang siap pada satu PC kini dikongsi dengan PC lain walaupun kad grafiknya berbeza, contohnya AMD dan NVIDIA."
+      },
+      {
+        "icon": "apps",
+        "title": "Halaman Arnix",
+        "body": "Semua ciri Arnix ada pada satu halaman dalam Settings dan satu menu di bawah Tools. Mesej Arnix kini kelihatan dalam skrin penuh, Big Picture dan library."
+      },
+      {
+        "icon": "globe",
+        "title": "Bahasa Melayu",
+        "body": "Bahagian Arnix kini dalam Bahasa Melayu pada PC dan Android. Pilih Melayu dalam Settings → General, atau dalam tetapan bahasa aplikasi pada Android. Bahagian lain kekal dalam bahasa Inggeris."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Enjin terkini daripada Lichii",
+        "body": "Semua perubahan Lichii sehingga 27 Disember digabungkan, termasuk pembaikan untuk Pokémon Sword dan Shield yang beku semasa menyimpan, Super Mario Galaxy 2, Super Mario Party Jamboree dan Ocarina of Time."
+      }
+    ]
+  },
+  {
     "build": 55,
     "date": "2026-12-25",
     "summary": "Lebih 1,500 commit pembaikan Lichii digabungkan, dan ciri Arnix yang belum betul dibaiki: penala, mula selamat, kongsi shader dan penjimat bateri.",

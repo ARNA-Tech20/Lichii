@@ -207,6 +207,7 @@ add_executable(tests
     frontend_common/save_sync.cpp
     frontend_common/game_tuner.cpp
     frontend_common/game_versions.cpp
+    frontend_common/ini_text.cpp
     frontend_common/shared_settings.cpp
     frontend_common/mod_manager.cpp
     frontend_common/nx_archive.cpp
