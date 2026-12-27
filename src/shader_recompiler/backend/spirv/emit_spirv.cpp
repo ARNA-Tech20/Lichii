@@ -533,7 +533,8 @@ void SetupCapabilities(const Profile& profile, const Info& info, EmitContext& ct
         stores_viewport_layer) {
         ctx.AddCapability(spv::Capability::MultiViewport);
     }
-    if (info.stores[IR::Attribute::ViewportMask] && profile.support_viewport_mask) {
+    if ((info.stores[IR::Attribute::ViewportMask] && profile.support_viewport_mask) ||
+        ctx.runtime_info.viewport_relative_layer) {
         ctx.AddExtension("SPV_NV_viewport_array2");
         ctx.AddCapability(spv::Capability::ShaderViewportMaskNV);
     }
@@ -589,6 +590,9 @@ void SetupCapabilities(const Profile& profile, const Info& info, EmitContext& ct
         if (ctx.profile.supported_spirv < 0x00010500)
             ctx.AddExtension("SPV_EXT_descriptor_indexing");
         ctx.AddCapability(spv::Capability::ShaderNonUniform);
+        if (info.storage_buffer_array) {
+            ctx.AddCapability(spv::Capability::StorageBufferArrayNonUniformIndexing);
+        }
         if (ctx.uses_nonuniform_sampled_image) {
             ctx.AddCapability(spv::Capability::SampledImageArrayNonUniformIndexing);
         }

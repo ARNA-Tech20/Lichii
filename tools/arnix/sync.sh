@@ -48,4 +48,15 @@ fi
 next=$(branded "$upstream" "$previous" "$upstream")
 count=$(git rev-list --count --no-merges "HEAD..$upstream")
 echo "Merging Lichii ${upstream::8}: $count new commits"
-git merge --no-ff --no-edit -m "Merge Lichii ${upstream::8} ($count commits)" "$next"
+git merge -q --no-ff --no-commit "$next" || true
+if ! git rev-parse -q --verify MERGE_HEAD > /dev/null; then
+    echo "The merge did not start" >&2
+    exit 1
+fi
+# Arnix writes its own release notes, also where Lichii's would merge into them without a conflict.
+git checkout -q HEAD -- dist/whats-new
+if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
+    git diff --name-only --diff-filter=U >&2
+    exit 1
+fi
+git commit -q --no-edit -m "Merge Lichii ${upstream::8} ($count commits)"

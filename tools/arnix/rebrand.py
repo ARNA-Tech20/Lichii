@@ -27,7 +27,7 @@ TEXT = [
 COLOURS = [
     "src/lichii/**/*.cpp", "src/lichii/**/*.h", "src/lichii/**/*.ui",
     "src/qt_common/**/*.cpp", "src/tests/qt_*/**/*.cpp",
-    "dist/qt_themes/lichii/svg/*.svg",
+    "dist/qt_themes/lichii/svg/*.svg", "dist/qt_themes/lichii/style.qss",
 ]
 ASSETS = ["src/tests/common/update_checker.cpp"]
 # Lichii's own services, credits and keys that are stored or read elsewhere keep their name.
@@ -41,6 +41,7 @@ ACCENTS = {
     "ff6b95": "2dd4bf", "ff8fae": "5eead4", "2a0a14": "042f2e", "a61e53": "0f766e",
     "97234c": "115e59", "f3b9cd": "99f6e4",
 }
+WARNING_RED = "ff8a80"
 RGB = {"255, 107, 149": "45, 212, 191", "255, 143, 174": "94, 234, 212"}
 # Backgrounds and ink: only the theme defines these, so only the theme changes them.
 THEME = {
@@ -86,6 +87,14 @@ def asset_names(path: pathlib.Path, text: str) -> str:
 
 
 def recolour(path: pathlib.Path, text: str) -> str:
+    # Lichii marks deleting and clearing with its own pink, so turning that teal made them look like
+    # any other button. They get a red of their own.
+    text = "\n".join(re.sub(r"ff8fae", WARNING_RED, line, flags=re.I)
+                     if re.search(r"destructive", line, re.I) else line
+                     for line in text.split("\n"))
+    if path.name == "style.qss":
+        text = re.sub(r'(QPushButton\[kind="destructive"\] \{[^}]*?color: )@accentLight@',
+                      r"\1@destructive@", text)
     for old, new in ACCENTS.items():
         text = re.sub(rf"(#|0x|#[0-9a-fA-F]{{2}}){old}\b", rf"\g<1>{new}", text, flags=re.I)
     for old, new in RGB.items():

@@ -233,7 +233,7 @@ QPushButton[kind="ghost"]:pressed {
 QPushButton[kind="destructive"] {
     background-color: @destructive31@;
     border-color: transparent;
-    color: @accentLight@;
+    color: @destructive@;
 }
 
 QPushButton[kind="destructive"]:hover,

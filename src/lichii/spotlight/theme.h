@@ -100,7 +100,7 @@ inline QColor SettingsTop() { return Surface(0x0a1a1e, 0xeef7f5); }
 inline QColor SettingsBottom() { return Surface(0x0e1719, 0xf7fbfa); }
 inline QColor SettingsSidebar() { return Surface(0x14262a, 0xe7f1ef); }
 inline QColor SettingsSidebarBottom() { return Surface(0x122124, 0xe0ece9); }
-inline QColor Destructive() { return Pick(0x5eead4, 0x9a2543); }
+inline QColor Destructive() { return Pick(0xff8a80, 0x9a2543); }
 inline QColor DestructiveText() { return Pick(0xffc2d2, 0x85213c); }
 inline QColor WarningText() { return Pick(0xffe7b3, 0x644708); }
 inline QColor ControllerBody() { return Pick(0x343745, 0xdad3e0); }
