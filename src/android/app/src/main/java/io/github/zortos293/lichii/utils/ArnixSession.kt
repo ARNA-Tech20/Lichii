@@ -37,34 +37,47 @@ object ArnixSession {
 
     private fun activity(): Activity? = screen.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
 
+    /** The game that stops goes on as another of its own programs. */
+    @Volatile
+    private var programChanges = false
+
+    /** Called on the emulation thread, before the native run returns. */
+    fun onProgramChanged() {
+        programChanges = true
+    }
+
     fun run(context: Context, game: Game, path: String, programIndex: Int, frontend: Boolean) {
-        if (!frontend) {
-            // The game switched to another of its own programs: the session goes on.
-            NativeLibrary.run(path, programIndex, false)
-            return
-        }
         val programId = game.programId
         gameActive = true
+        programChanges = false
         ArnixUpdates.gameStarts(context) { showStatus(R.string.arnix_updates_finishing) }
         showStatus(0)
-        // Take the newer save from the sync folder before booting and send this phone's save back
-        // once the game has stopped.
-        ArnixSaveSync.beforeGame(context, activity(), programId)
-        ArnixLook.applyColour(
-            ArnixLook.colourFor(programId.toULongOrNull()?.let { "%016X".format(it.toLong()) })
-        )
-        ArnixTuner.start(context, programId)
+        if (frontend) {
+            // Take the newer save from the sync folder before booting and send this phone's save
+            // back once the game has stopped.
+            ArnixSaveSync.beforeGame(context, activity(), programId)
+            ArnixLook.applyColour(
+                ArnixLook.colourFor(programId.toULongOrNull()?.let { "%016X".format(it.toLong()) })
+            )
+            ArnixTuner.start(context, programId)
+        }
         try {
-            NativeLibrary.run(path, programIndex, true)
+            NativeLibrary.run(path, programIndex, frontend)
         } finally {
             gameActive = false
             ArnixUpdates.gameStopped()
-            ArnixTuner.finish(context, programId)
-            ArnixLook.applyColour(ArnixLook.Colour())
-            // On this phone first: that works without the shared folder.
-            ArnixSaveBackup.afterGame(context, game)
-            ArnixSaveSync.afterGame(context, activity(), programId)
-            ArnixSaveBackup.copyOut(context)
+            // With another program of the game coming, the session goes on, and the screen waits
+            // for this thread to end.
+            if (!programChanges) gameOver(context, game)
         }
+    }
+
+    private fun gameOver(context: Context, game: Game) {
+        ArnixTuner.finish(context, game.programId)
+        ArnixLook.applyColour(ArnixLook.Colour())
+        // On this phone first: that works without the shared folder.
+        ArnixSaveBackup.afterGame(context, game)
+        ArnixSaveSync.afterGame(context, activity(), game.programId)
+        ArnixSaveBackup.copyOut(context)
     }
 }

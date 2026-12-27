@@ -548,6 +548,7 @@ object NativeLibrary {
     @Keep
     @JvmStatic
     fun onProgramChanged(programIndex: Int) {
+        io.github.zortos293.lichii.utils.ArnixSession.onProgramChanged()
         mainHandler.post { sEmulationActivity.get()?.onProgramChanged(programIndex) }
     }
 
