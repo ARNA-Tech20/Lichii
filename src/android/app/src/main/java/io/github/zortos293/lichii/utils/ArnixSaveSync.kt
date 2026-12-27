@@ -105,7 +105,7 @@ object ArnixSaveSync {
         error == "the shared folder can't be opened" -> R.string.arnix_sync_error_folder
         error == "the shared folder takes too long to answer" -> R.string.arnix_sync_error_slow
         else -> null
-    }?.let(context::getString) ?: error
+    }?.let { context.getString(it) } ?: error
 
     /** What NativeLibrary.arnixSyncSave answers. */
     private class Reply(
