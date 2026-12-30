@@ -509,7 +509,7 @@ TEST_CASE("Arnix Discord activity shows the game cover with a Arnix badge", "[di
                                    [path] { return std::vector<std::string>{path}; });
     constexpr auto cover =
         "https://raw.githubusercontent.com/mushymeow/eglantine-covers/main/0400C3F00006E000.png";
-    constexpr auto logo = "https://raw.githubusercontent.com/zortos293/Lichii/nx2/dist/lichii.png";
+    constexpr auto logo = "https://raw.githubusercontent.com/ARNA-Tech20/Lichii/arnix/dist/lichii.png";
     client.SetActivity(
         DiscordRPC::GameActivity("Mario Kart World", "1.9.0", cover, 1700000000, "Arnix nightly"));
     REQUIRE(peer.WaitForFrames(2));

@@ -430,6 +430,48 @@
     ]
   },
   {
+    "build": 61,
+    "date": "2026-12-27",
+    "summary": "Arnix memberitahu apabila game anda ada versi baharu, save yang tidak sempat dihantar akan dihantar sendiri, dan update tidak lagi merosakkan versi yang sudah dipasang.",
+    "changes": [
+      {
+        "icon": "globe",
+        "title": "Versi baharu game dikesan sendiri",
+        "body": "Arnix membandingkan game anda dengan senarai versi awam sekali sehari dan memberitahu apabila ada yang lebih baharu. Senarai penuh ada di Tools → Arnix pada PC dan Settings → Arnix pada Android. Maklumat game anda tidak dihantar. Arnix tidak memuat turun update: kemas kini pada Switch anda, dump, dan letak dalam folder update. Game Switch 2 tiada dalam senarai itu."
+      },
+      {
+        "icon": "clock",
+        "title": "Save yang tidak sempat dihantar",
+        "body": "Jika game terhenti, bateri habis atau folder kongsi tidak dapat dicapai, Arnix menghantar save itu sendiri kemudian. Sync Sekarang menghantarnya serta-merta. Pada PC, folder kongsi yang perlahan tidak lagi membekukan tetingkap, dan anda boleh mula tanpa menunggu."
+      },
+      {
+        "icon": "layers",
+        "title": "Salinan save automatik pada Android",
+        "body": "Setiap kali game dihentikan, savenya disalin jika berubah: 10 yang terbaru bagi setiap game. Pilih satu folder supaya salinan itu kekal walaupun Arnix dipasang semula, dan Pulihkan Save akan membacanya."
+      },
+      {
+        "icon": "download",
+        "title": "Folder update yang lebih selamat",
+        "body": "Versi lama tidak lagi menggantikan versi baharu. Update yang gagal tidak menghilangkan yang sudah dipasang dan akan dicuba lagi. Game boleh dimulakan semasa update sedang dipasang."
+      },
+      {
+        "icon": "image",
+        "title": "Gaya game pada PC dan telefon",
+        "body": "Pantas, Seimbang, Cantik atau Kartun yang dipilih untuk satu game kini sama pada PC dan Android melalui Save Sync. Setiap tetapan kongsi digabungkan satu demi satu, jadi satu peranti tidak lagi memadam tetapan peranti lain."
+      },
+      {
+        "icon": "apps",
+        "title": "Kurang muat naik",
+        "body": "Shader yang dikongsi antara PC kini dihantar sebagai bahagian kecil yang baharu sahaja, bukan keseluruhan fail setiap kali."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Enjin terkini daripada Lichii",
+        "body": "8 perubahan Lichii digabungkan, kebanyakannya untuk kad grafik NVIDIA, Kirby Air Riders, Ocarina of Time dan Donkey Kong Bananza."
+      }
+    ]
+  },
+  {
     "build": 59,
     "date": "2026-12-27",
     "summary": "Save lebih selamat dan boleh dipulihkan, gaya disimpan bagi setiap game, shader dikongsi antara GPU berbeza, satu halaman Arnix dalam Settings, dan Bahasa Melayu untuk bahagian Arnix.",

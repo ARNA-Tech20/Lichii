@@ -29,7 +29,10 @@ COLOURS = [
     "src/qt_common/**/*.cpp", "src/tests/qt_*/**/*.cpp",
     "dist/qt_themes/lichii/svg/*.svg", "dist/qt_themes/lichii/style.qss",
 ]
-ASSETS = ["src/tests/common/update_checker.cpp"]
+ASSETS = [
+    "src/tests/common/update_checker.cpp", "src/qt_common/discord/activity.h",
+    "src/tests/qt_common/discord_ipc.cpp",
+]
 # Lichii's own services, credits and keys that are stored or read elsewhere keep their name.
 KEEP = re.compile(r"zortos|github\.com|https?://|X-Lichii|User-Agent|LICHII|iiDB API Key|\[Lichii\]|\"Lichii/")
 KEEP_LINE = re.compile(r"setApplicationName|setOrganizationName")
@@ -80,6 +83,9 @@ def rename(path: pathlib.Path, text: str) -> str:
 
 
 def asset_names(path: pathlib.Path, text: str) -> str:
+    # Discord fetches the app's picture from the web: Arnix's own.
+    text = text.replace("https://raw.githubusercontent.com/zortos293/Lichii/nx2/dist/lichii.png",
+                        "https://raw.githubusercontent.com/ARNA-Tech20/Lichii/arnix/dist/lichii.png")
     # The release files have Arnix's name and come from Arnix's own releases.
     text = re.sub(r'(?<=[/"])lichii-(?=(?:linux|windows|macos)\b|" \+)', "arnix-", text)
     text = re.sub(r'"https://github\.com/zortos293/Lichii/releases/download/" \+ ',

@@ -19,7 +19,7 @@ namespace DiscordRPC {
 
 inline constexpr char ApplicationId[] = "1568962546197602435";
 inline constexpr char LogoUrl[] =
-    "https://raw.githubusercontent.com/zortos293/Lichii/nx2/dist/lichii.png";
+    "https://raw.githubusercontent.com/ARNA-Tech20/Lichii/arnix/dist/lichii.png";
 
 inline Ipc::Activity GameActivity(std::string_view title, std::string_view version,
                                   std::string_view cover_url, std::int64_t start,
