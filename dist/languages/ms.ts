@@ -527,6 +527,10 @@ Cheat lain daripada fail itu ditambah dalam keadaan mati.</translation>
         <translation>resolusi melebihi 1x</translation>
     </message>
     <message>
+        <source>experimental graphics path</source>
+        <translation>laluan grafik percubaan</translation>
+    </message>
+    <message>
         <source>Safe start</source>
         <translation>Permulaan selamat</translation>
     </message>

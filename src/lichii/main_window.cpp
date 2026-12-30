@@ -7679,6 +7679,11 @@ bool MainWindow::ApplyBootGuard(u64 title_id) {
         values.resolution_setup.SetValue(Settings::ResolutionSetup::Res1X);
         changed << tr("resolution above 1x");
     }
+    if (values.graphics_path.GetValue() == Settings::GraphicsPath::Hle) {
+        values.graphics_path.SetGlobal(false);
+        values.graphics_path.SetValue(Settings::GraphicsPath::Emulated);
+        changed << tr("experimental graphics path");
+    }
     LOG_WARNING(Frontend, "Arnix: {:016X} stopped unexpectedly last time; safe start ({})",
                 title_id, changed.join(QStringLiteral(", ")).toStdString());
     if (!changed.isEmpty()) {

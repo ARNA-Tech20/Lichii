@@ -34,7 +34,7 @@
     {
       "icon": "clock",
       "title": "Laluan grafik percubaan (Switch 2)",
-      "body": "PC mempunyai pilihan percubaan NVN (VTX-HLE) dalam tetapan Graphics, asalnya dimatikan. Ia tidak menyokong Frame Generation, HDR atau kesan imej, dan lebih perlahan dalam ujian Lichii. Biarkan pada Emulated GPU jika game anda berjalan dengan baik."
+      "body": "PC mempunyai pilihan percubaan NVN (VTX-HLE) dalam tetapan Graphics, asalnya dimatikan. Ia tidak menyokong Frame Generation, HDR atau kesan imej, dan lebih perlahan dalam ujian Lichii. Biarkan pada Emulated GPU jika game anda berjalan dengan baik. Jika game tertutup sendiri semasa bermula, Arnix kembali ke Emulated GPU untuk sesi itu."
     }
   ]
 }
