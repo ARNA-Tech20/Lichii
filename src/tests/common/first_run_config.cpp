@@ -771,6 +771,25 @@ TEST_CASE("CLI applies only the launched game's network block", "[config][networ
     }
 }
 
+TEST_CASE("Settings go back to their global value in every game that had its own", "[config]") {
+    ConfigDirectory directory;
+    directory.Write("custom/0100000000000001.ini",
+                    "[Renderer]\nframe_gen\\use_global=false\nframe_gen\\default=false\n"
+                    "frame_gen=true\nresolution_setup\\use_global=false\n"
+                    "resolution_setup\\default=false\nresolution_setup=5\n");
+    const std::string untouched = "[Renderer]\nframe_gen\\use_global=true\n";
+    directory.Write("custom/0100000000000002.ini", untouched);
+
+    const std::vector<const Settings::BasicSetting*> settings{&Settings::values.frame_gen};
+    CHECK(Config::UseGlobalInAllGames(settings) == 1);
+    CHECK(Config::UseGlobalInAllGames(settings) == 0);
+
+    const auto changed = ReadText(directory.path / "custom" / "0100000000000001.ini");
+    CHECK(changed.find("frame_gen\\use_global=true") != std::string::npos);
+    CHECK(changed.find("resolution_setup\\use_global=false") != std::string::npos);
+    CHECK(ReadText(directory.path / "custom" / "0100000000000002.ini") == untouched);
+}
+
 TEST_CASE("Precompile All Shaders sets only that game's precache to Always", "[config]") {
     ConfigDirectory directory;
     {

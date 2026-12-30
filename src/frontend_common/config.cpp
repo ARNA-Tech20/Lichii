@@ -127,6 +127,7 @@ public:
 
     // Returns true when the game had its own value for at least one of the settings.
     bool UseGlobal(const std::vector<const Settings::BasicSetting*>& settings) {
+        SetUpIni();
         bool changed = false;
         for (const auto* setting : settings) {
             const std::string key = AdjustKey(setting->GetLabel());
@@ -182,8 +183,8 @@ std::size_t Config::UseGlobalInAllGames(
         if (!entry.is_regular_file(ec) || entry.path().extension() != ".ini") {
             continue;
         }
-        GameConfigWriter writer(FS::PathToUTF8String(entry.path().stem()));
-        if (writer.UseGlobal(settings)) {
+        GameConfigValue game(FS::PathToUTF8String(entry.path().stem()));
+        if (game.UseGlobal(settings)) {
             ++changed;
         }
     }
