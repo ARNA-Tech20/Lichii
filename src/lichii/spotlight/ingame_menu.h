@@ -102,6 +102,7 @@ public:
               const QString& title, const QString& play_time, bool paused);
     void SetSummary(const InGameSummary& summary);
     void SetConsoleMode(bool docked);
+    void SetGraphicsPath(const QString& name, const QString& tooltip);
     void SetVolume(int volume, bool muted);
 
 signals:
@@ -151,6 +152,7 @@ private:
     QLabel* play_time;
     QWidget* pause_tile;
     QLabel* preset_note;
+    QLabel* graphics_path = nullptr;
     SegmentedControl* preset;
     ValueButton* resolution;
     ValueButton* frame_gen;
