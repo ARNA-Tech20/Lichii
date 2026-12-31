@@ -643,6 +643,10 @@ Juga: %1 (%2%).
         <translation>Disalin</translation>
     </message>
     <message>
+        <source>This game runs at %1 FPS. Close it and start it again to play at %2 resolution.</source>
+        <translation>Game ini berjalan pada %1 FPS. Tutup dan buka semula untuk bermain pada resolusi %2.</translation>
+    </message>
+    <message>
         <source>This game often ran slow. Next time it uses %1 resolution instead of %2.</source>
         <translation>Game ini kerap perlahan. Kali seterusnya ia guna resolusi %1, bukan %2.</translation>
     </message>

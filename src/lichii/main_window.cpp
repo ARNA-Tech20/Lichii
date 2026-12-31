@@ -3718,7 +3718,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
         per_game_auto_preset = per_game_config.IsAutoGraphicsPreset();
         // Before Arnix changes anything: is the resolution this game's own choice?
         const bool resolution_free = Settings::values.resolution_setup.UsingGlobal();
-        ApplyGameProfile(title_id);
+        ApplyGameProfile(filename, title_id);
         const bool safe_start = ApplyBootGuard(title_id);
         StartTuner(title_id, resolution_free && !safe_start);
         ApplyPresentMode();
@@ -7544,47 +7544,64 @@ void MainWindow::OnLookAndColour() {
 }
 #endif
 
-void MainWindow::ApplyGameProfile(u64 title_id) {
-    // Arnix: games whose log shows long waits on the GPU with the defaults on integrated
-    // graphics (handhelds such as OneXPlayer). Only settings the game's own properties leave on
-    // the global value change, for this session only; RestoreGlobalState undoes them on stop.
+void MainWindow::ApplyGameProfile(const QString& filename, u64 title_id) {
+    // Arnix: what suits integrated graphics (handhelds such as OneXPlayer). Only settings the
+    // game's own properties leave on the global value change, for this session only;
+    // RestoreGlobalState undoes them on stop.
     struct Profile {
         u64 title_id;
         const char* name;
+        bool no_reactive_flushing;
     };
     static constexpr std::array profiles{
         // GPU read-backs (reactive flushing) and High accuracy fences: ~7 s of waits per 10 s
         // at 2x on a Radeon 890M.
-        Profile{0x010025C0145D4000ULL, "Gundam Breaker 4"},
+        Profile{0x010025C0145D4000ULL, "Gundam Breaker 4", true},
+        // Its battles wait on the GPU's fences: 19 FPS with High accuracy, 23 with Fast in the
+        // worst one (Lichii issue 1725).
+        Profile{0x04007EF01F8AE000ULL, "Fire Emblem: Fortune's Weave", false},
     };
-    const auto profile = std::ranges::find(profiles, title_id, &Profile::title_id);
     const u32 device = Settings::values.vulkan_device.GetValue();
-    const bool integrated =
-        device < vk_device_records.size() && vk_device_records[device].integrated;
-    if (profile == profiles.end() || !integrated) {
+    if (device >= vk_device_records.size() || !vk_device_records[device].integrated) {
         return;
     }
     auto& values = Settings::values;
+    const auto profile = std::ranges::find(profiles, title_id, &Profile::title_id);
+    const bool known = profile != profiles.end();
+    // Every Switch 2 game starts at 1x: it already draws far more than a Switch 1 game, and 2x is
+    // four times the pixels. A resolution set in the game's own properties is kept.
+    const bool above_1x = values.resolution_setup.UsingGlobal() &&
+                          values.resolution_setup.GetValue() > Settings::ResolutionSetup::Res1X;
+    const bool switch2 =
+        !known && above_1x &&
+        Core::FindSwitch2Program(
+            *QtCommon::system,
+            Core::GetGameFileFromPath(QtCommon::vfs, filename.toUtf8().constData()), title_id, 0)
+            .has_value();
+    if (!known && !switch2) {
+        return;
+    }
     QStringList changed;
-    if (values.resolution_setup.UsingGlobal() &&
-        values.resolution_setup.GetValue() > Settings::ResolutionSetup::Res1X) {
+    if (above_1x) {
         values.resolution_setup.SetGlobal(false);
         values.resolution_setup.SetValue(Settings::ResolutionSetup::Res1X);
         changed << QStringLiteral("resolution 1x");
     }
-    if (values.use_reactive_flushing.UsingGlobal() && values.use_reactive_flushing.GetValue()) {
+    if (known && profile->no_reactive_flushing && values.use_reactive_flushing.UsingGlobal() &&
+        values.use_reactive_flushing.GetValue()) {
         values.use_reactive_flushing.SetGlobal(false);
         values.use_reactive_flushing.SetValue(false);
         changed << QStringLiteral("reactive flushing off");
     }
-    if (values.gpu_accuracy.UsingGlobal() &&
+    if (known && values.gpu_accuracy.UsingGlobal() &&
         values.gpu_accuracy.GetValue() == Settings::GpuAccuracy::High) {
         values.gpu_accuracy.SetGlobal(false);
         values.gpu_accuracy.SetValue(Settings::GpuAccuracy::Low);
         changed << QStringLiteral("GPU accuracy Fast");
     }
     if (!changed.isEmpty()) {
-        LOG_INFO(Frontend, "Arnix profile for {} on integrated graphics: {}", profile->name,
+        LOG_INFO(Frontend, "Arnix profile for {} on integrated graphics: {}",
+                 known ? profile->name : "a Switch 2 game",
                  changed.join(QStringLiteral(", ")).toStdString());
     }
 }
@@ -7611,8 +7628,9 @@ void WriteTuning(QtConfig& config, const std::map<std::string, std::string>& tun
     config.SetArnixValue("tune", joined);
 }
 
-std::string TunerKey(u64 title_id) {
-    return fmt::format("{:016X}", title_id);
+/// On battery a game learns apart from what it learnt on the charger.
+std::string TunerKey(u64 title_id, bool on_battery) {
+    return fmt::format("{:016X}{}", title_id, on_battery ? ".battery" : "");
 }
 } // Anonymous namespace
 
@@ -7898,6 +7916,7 @@ void MainWindow::StartTuner(u64 title_id, bool resolution_free) {
     namespace Tuner = FrontendCommon::GameTuner;
     tuner_title_id = 0;
     tuner_session = {};
+    tuner_hint_shown = false;
     battery_saver_active = false;
     battery_saver_fps = false;
     battery_saver_frame_gen = false;
@@ -7916,39 +7935,62 @@ void MainWindow::StartTuner(u64 title_id, bool resolution_free) {
     const bool tuner_on =
         resolution_free && title_id != 0 && config->ArnixValue("tuner") != "off" &&
         !Settings::ResolutionScaleLockedTo1X(title_id);
-    if (tuner_on) {
-        const auto tuning = ReadTuning(*config);
-        const auto it = tuning.find(TunerKey(title_id));
-        state = Tuner::Parse(it != tuning.end() ? it->second : std::string{});
-        if (state.resolution >= 0 && state.resolution < tuner_ceiling) {
-            run_at(state.resolution);
+    const auto tuning = tuner_on ? ReadTuning(*config) : std::map<std::string, std::string>{};
+    const auto learnt = [&](bool on_battery) {
+        const auto it = tuning.find(TunerKey(title_id, on_battery));
+        const auto found = Tuner::Parse(it != tuning.end() ? it->second : std::string{});
+        if (found.resolution >= 0 && found.resolution < tuner_ceiling) {
+            run_at(found.resolution);
         }
+        return found;
+    };
+    state = learnt(false);
+
+    tuner_on_battery =
+        config->ArnixValue("battery_mode") != "off" && OnBatteryPower().value_or(false);
+    if (tuner_on_battery) {
+        // Booting on battery: one step lower than on the charger, or what the game learnt to need.
+        const int charger = static_cast<int>(resolution.GetValue());
+        if (resolution_free && charger > Floor) {
+            tuner_ceiling = std::max(Tuner::StepResolution(charger, -1), Floor);
+            run_at(tuner_ceiling);
+        }
+        state = learnt(true);
+        CheckBatteryMode();
     }
     tuner_resolution = static_cast<int>(resolution.GetValue());
-
-    if (config->ArnixValue("battery_mode") != "off" && OnBatteryPower().value_or(false)) {
-        // Booting on battery: one step lower for this session. Its FPS would teach the tuner
-        // wrong, so it sits this one out.
-        if (resolution_free && tuner_resolution > Floor) {
-            run_at(std::max(Tuner::StepResolution(tuner_resolution, -1), Floor));
-        }
-        CheckBatteryMode();
-        return;
-    }
     if (!tuner_on) {
         return;
     }
     tuner_state = state;
     tuner_floor = Floor;
     tuner_title_id = title_id;
-    LOG_INFO(Frontend, "Arnix tuner {:016X}: {} (resolution {} of {})", title_id,
-             Tuner::Serialize(tuner_state), tuner_resolution, tuner_ceiling);
+    LOG_INFO(Frontend, "Arnix tuner {}: {} (resolution {} of {})",
+             TunerKey(title_id, tuner_on_battery), Tuner::Serialize(tuner_state), tuner_resolution,
+             tuner_ceiling);
 }
 
 void MainWindow::SampleTuner(double fps, bool shaders_building) {
     // Loading screens and shader builds say nothing about the resolution.
-    if (tuner_title_id != 0 && !shaders_building && fps >= 1.0) {
-        tuner_session.Add(fps);
+    if (tuner_title_id == 0 || shaders_building || fps < 1.0) {
+        return;
+    }
+    tuner_session.Add(fps);
+    // Far too slow for a minute or more: say now that the next start is lighter, rather than
+    // after an evening at 9 FPS. The resolution can't change while the game runs.
+    namespace Tuner = FrontendCommon::GameTuner;
+    if (tuner_hint_shown || tuner_session.samples % 120 != 0 ||
+        tuner_session.AverageFps() > tuner_session.Target() * 0.6) {
+        return;
+    }
+    const auto outcome = Tuner::Update(tuner_state, tuner_session, tuner_resolution,
+                                       {.ceiling = tuner_ceiling, .floor = tuner_floor});
+    if (outcome.change == Tuner::Change::Lower) {
+        tuner_hint_shown = true;
+        ShowArnixMessage(
+            tr("This game runs at %1 FPS. Close it and start it again to play at %2 resolution.")
+                .arg(qRound(tuner_session.AverageFps()))
+                .arg(QLatin1String(Tuner::ResolutionName(outcome.resolution))));
     }
 }
 
@@ -7962,11 +8004,12 @@ void MainWindow::FinishTuner() {
                                        {.ceiling = tuner_ceiling, .floor = tuner_floor});
     if (outcome.next != tuner_state) {
         auto tuning = ReadTuning(*config);
-        tuning[TunerKey(title_id)] = Tuner::Serialize(outcome.next);
+        tuning[TunerKey(title_id, tuner_on_battery)] = Tuner::Serialize(outcome.next);
         WriteTuning(*config, tuning);
     }
     if (!outcome.note.empty()) {
-        LOG_INFO(Frontend, "Arnix tuner {:016X}: {}", title_id, outcome.note);
+        LOG_INFO(Frontend, "Arnix tuner {}: {}", TunerKey(title_id, tuner_on_battery),
+                 outcome.note);
         const QString next = QLatin1String(Tuner::ResolutionName(outcome.resolution));
         const QString now = QLatin1String(Tuner::ResolutionName(tuner_resolution));
         ShowArnixMessage(
@@ -9958,7 +10001,7 @@ void MainWindow::UpdateStatusBar() {
         config->SetArnixValue("boot_guard", ""); // A minute in: the boot went fine
     }
     if (limited && speed_limit == 100 && QtCommon::emu_thread->IsRunning() &&
-        !battery_saver_active) {
+        battery_saver_active == tuner_on_battery) {
         SampleTuner(results.average_game_fps, shaders_building > 0);
     }
     ingame_bar->SetSpeedStatus(!limited           ? tr("Speed unlocked")

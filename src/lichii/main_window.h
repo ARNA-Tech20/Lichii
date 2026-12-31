@@ -473,7 +473,7 @@ private slots:
     void OnSaveBackupSettings();
     void OnUpdatesFolderSettings();
     /// Arnix: settings known to suit a game on this hardware, for this session only.
-    void ApplyGameProfile(u64 title_id);
+    void ApplyGameProfile(const QString& filename, u64 title_id);
     // Arnix tuner: per game resolution learned from each session's FPS.
     void StartTuner(u64 title_id, bool resolution_free);
     void SampleTuner(double fps, bool shaders_building);
@@ -841,6 +841,8 @@ private:
     int tuner_resolution = 0;
     int tuner_ceiling = 0;
     int tuner_floor = 0;
+    bool tuner_on_battery = false; ///< This session teaches the game's battery resolution
+    bool tuner_hint_shown = false;
     u64 session_title_id = 0;
     FrontendCommon::GameTuner::State tuner_state;
     FrontendCommon::GameTuner::Session tuner_session;

@@ -57,6 +57,31 @@ TEST_CASE("A game that often runs slow gets a lower resolution that stays when i
     CHECK(out.note.empty());
 }
 
+TEST_CASE("A game far under its target drops as far as it needs in one go", "[game_tuner]") {
+    // 9 FPS in a 30 FPS game: 1.5x would give 16, 1x about 36
+    auto out = Update(State{}, Played(300, 300, 9), Res2X, Pc);
+    CHECK(out.change == Change::Lower);
+    CHECK(out.next.resolution == Res1X);
+    CHECK(out.next.from == Res2X);
+    // Faster at 1x: it stays
+    out = Update(out.next, Played(300, 10, 25, 30), Res1X, Pc);
+    CHECK(out.next.resolution == Res1X);
+    CHECK(out.next.from == -1);
+
+    // No faster at 1x: all the way back to where it came from
+    out = Update(State{}, Played(300, 300, 9), Res2X, Pc);
+    out = Update(out.next, Played(300, 300, 9), Res1X, Pc);
+    CHECK(out.change == Change::Back);
+    CHECK(out.next.resolution == -1);
+
+    CHECK(DropResolution(Res2X, 9, 30, Res3_4X) == Res1X);
+    CHECK(DropResolution(Res2X, 25, 30, Res3_4X) == Res3_2X); // Nearly there: one step
+    CHECK(DropResolution(Res2X, 1, 30, Res3_4X) == Res3_4X);  // Never under the floor
+    CHECK(DropResolution(Res2X, 1, 30, Half) == Half);
+    CHECK(DropResolution(8, 5, 30, Res3_4X) == Res3_2X); // 4x: 3x and 2x give 9 and 20
+    CHECK(DropResolution(Res3_4X, 9, 30, Res3_4X) == Res3_4X);
+}
+
 TEST_CASE("A lower resolution that is no faster is undone", "[game_tuner]") {
     // The CPU limits this game: 45 FPS at any resolution.
     auto out = Update(State{}, Played(300, 200), Res2X, Pc);

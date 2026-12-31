@@ -430,6 +430,48 @@
     ]
   },
   {
+    "build": 62,
+    "date": "2026-12-30",
+    "summary": "Enjin dikemas kini dengan 142 perubahan terbaharu Lichii: LSFG 4.0 untuk PC, pembaikan banyak game Switch 2, folder game yang bertingkat, dan import tetapan yang boleh pulih.",
+    "changes": [
+      {
+        "icon": "layers",
+        "title": "LSFG 4.0 untuk PC",
+        "body": "Frame Generation pada Windows dan Linux kini ada LSFG 4.0 selain LSFG 3.1. Ia memerlukan Lossless Scaling anda sendiri daripada Steam, Vulkan, dan HDR dimatikan. Jika ia tidak dapat berjalan, Arnix terus menggunakan Optical Flow. Telefon masih menggunakan LSFG 3.1 atau Optical Flow. Sebelum kembali ke versi lama Arnix, pilih Optical Flow dahulu."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Pembaikan game",
+        "body": "Kirby Air Riders, Super Mario Party Jamboree, Fire Emblem: Fortune's Weave dan The Duskbloods (petak hitam pada AMD) antara yang dibaiki dalam enjin. Sebahagiannya belum disahkan dalam game sebenar oleh pasukan Lichii."
+      },
+      {
+        "icon": "apps",
+        "title": "Folder game bertingkat",
+        "body": "Game dalam folder yang sangat dalam atau bernama panjang kini dijumpai dan boleh dibuka pada Windows dan Linux. Folder baharu yang dibuat semasa imbasan turut disenaraikan."
+      },
+      {
+        "icon": "download",
+        "title": "Import tetapan yang boleh pulih",
+        "body": "Jika import tetapan terhenti di tengah jalan, Arnix memulihkannya pada permulaan seterusnya. Import mod mengekalkan mod lama sehingga salinan baharu lengkap."
+      },
+      {
+        "icon": "globe",
+        "title": "Sekat rangkaian untuk satu game",
+        "body": "Tetapan baharu pada PC, asalnya dimatikan, menghalang satu game daripada menggunakan internet, rangkaian tempatan atau main tanpa wayar. Ia berkuat kuasa apabila game dimulakan semula. Save Sync dan semakan update Arnix tetap berjalan."
+      },
+      {
+        "icon": "image",
+        "title": "Tangkapan skrin dan Discord",
+        "body": "Arnix memberitahu apabila tangkapan skrin disimpan atau sebab ia gagal. Discord menunjukkan kulit game bersama lambang Arnix."
+      },
+      {
+        "icon": "clock",
+        "title": "Laluan grafik percubaan (Switch 2)",
+        "body": "PC mempunyai pilihan percubaan NVN (VTX-HLE) dalam tetapan Graphics, asalnya dimatikan. Ia tidak menyokong Frame Generation, HDR atau kesan imej, dan lebih perlahan dalam ujian Lichii. Biarkan pada Emulated GPU jika game anda berjalan dengan baik. Jika game tertutup sendiri semasa bermula, Arnix kembali ke Emulated GPU untuk sesi itu."
+      }
+    ]
+  },
+  {
     "build": 61,
     "date": "2026-12-27",
     "summary": "Arnix memberitahu apabila game anda ada versi baharu, save yang tidak sempat dihantar akan dihantar sendiri, dan update tidak lagi merosakkan versi yang sudah dipasang.",

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Arnix: per game resolution learned from play. A session that often ran under the game's own
-// 30 or 60 FPS makes the next one run a step lower. The step has to pay for itself: when the next
-// session is no faster, the CPU was the limit, and the game goes back to the sharper picture. With
-// room to spare it climbs back up to the player's own choice and never above it.
+// 30 or 60 FPS makes the next one run lower: a step, or as many as it takes when the game ran far
+// under it. The drop has to pay for itself: when the next session is no faster, the CPU was the
+// limit, and the game goes back to the sharper picture. With room to spare it climbs back up to
+// the player's own choice and never above it.
 
 #pragma once
 
@@ -49,6 +50,10 @@ State Parse(const std::string& text);
 
 /// The resolution one step lower or higher among 0.5x, 0.75x, 1x, 1.5x, 2x, 3x.
 int StepResolution(int resolution, int direction);
+
+/// The resolution for a game that averaged `fps` at `resolution`: the first step down that should
+/// bring it near `target` FPS were the GPU's time to follow the pixels, and at least one step.
+int DropResolution(int resolution, double fps, int target, int floor);
 
 struct Limits {
     int ceiling; ///< The player's own choice

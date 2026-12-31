@@ -26,6 +26,16 @@ constexpr double StepUpAt = 0.02;   // For under 2%: room to step back up
 constexpr double FpsGain = 1.04;
 constexpr double SlowGain = 0.67;
 constexpr int HoldSessions = 10;
+// A drop of several steps stops where the game should reach this share of its target.
+constexpr double CloseEnough = 0.9;
+
+/// Settings::ResolutionSetup as a factor on each side of the picture
+double Scale(int resolution) {
+    constexpr std::array<double, 8> scales{0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0};
+    return resolution < static_cast<int>(scales.size())
+               ? scales[static_cast<size_t>(std::max(resolution, 0))]
+               : resolution - 4.0; // Res4X 8, Res5X 9...
+}
 
 } // Anonymous namespace
 
@@ -115,6 +125,18 @@ int StepResolution(int resolution, int direction) {
     return Steps[static_cast<size_t>(index)];
 }
 
+int DropResolution(int resolution, double fps, int target, int floor) {
+    int next = std::max(StepResolution(resolution, -1), floor);
+    while (next > floor) {
+        const double sides = Scale(resolution) / Scale(next);
+        if (fps * sides * sides >= target * CloseEnough) {
+            break;
+        }
+        next = std::max(StepResolution(next, -1), floor);
+    }
+    return next;
+}
+
 Outcome Update(const State& state, const Session& session, int current, const Limits& limits) {
     Outcome out{.next = state};
     if (session.samples < MinSamples) {
@@ -151,11 +173,12 @@ Outcome Update(const State& state, const Session& session, int current, const Li
 
     int target = current;
     if (slow > StepDownAt && next.hold_down == 0 && current > limits.floor) {
-        target = std::max(StepResolution(current, -1), limits.floor);
         if (state.raised) {
             // Up was one step too far: the resolution below it is known to be good.
+            target = std::max(StepResolution(current, -1), limits.floor);
             next.hold_up = HoldSessions;
         } else {
+            target = DropResolution(current, fps, session.Target(), limits.floor);
             next.from = current;
             next.from_fps = fps;
             next.from_slow = slow;

@@ -1,40 +1,25 @@
 {
-  "summary": "Enjin dikemas kini dengan 142 perubahan terbaharu Lichii: LSFG 4.0 untuk PC, pembaikan banyak game Switch 2, folder game yang bertingkat, dan import tetapan yang boleh pulih.",
+  "summary": "Game Switch 2 lebih ringan pada handheld seperti OneXPlayer, dan Arnix lebih cepat membaiki FPS yang rendah.",
   "changes": [
     {
-      "icon": "layers",
-      "title": "LSFG 4.0 untuk PC",
-      "body": "Frame Generation pada Windows dan Linux kini ada LSFG 4.0 selain LSFG 3.1. Ia memerlukan Lossless Scaling anda sendiri daripada Steam, Vulkan, dan HDR dimatikan. Jika ia tidak dapat berjalan, Arnix terus menggunakan Optical Flow. Telefon masih menggunakan LSFG 3.1 atau Optical Flow. Sebelum kembali ke versi lama Arnix, pilih Optical Flow dahulu."
-    },
-    {
       "icon": "gamepad",
-      "title": "Pembaikan game",
-      "body": "Kirby Air Riders, Super Mario Party Jamboree, Fire Emblem: Fortune's Weave dan The Duskbloods (petak hitam pada AMD) antara yang dibaiki dalam enjin. Sebahagiannya belum disahkan dalam game sebenar oleh pasukan Lichii."
-    },
-    {
-      "icon": "apps",
-      "title": "Folder game bertingkat",
-      "body": "Game dalam folder yang sangat dalam atau bernama panjang kini dijumpai dan boleh dibuka pada Windows dan Linux. Folder baharu yang dibuat semasa imbasan turut disenaraikan."
-    },
-    {
-      "icon": "download",
-      "title": "Import tetapan yang boleh pulih",
-      "body": "Jika import tetapan terhenti di tengah jalan, Arnix memulihkannya pada permulaan seterusnya. Import mod mengekalkan mod lama sehingga salinan baharu lengkap."
-    },
-    {
-      "icon": "globe",
-      "title": "Sekat rangkaian untuk satu game",
-      "body": "Tetapan baharu pada PC, asalnya dimatikan, menghalang satu game daripada menggunakan internet, rangkaian tempatan atau main tanpa wayar. Ia berkuat kuasa apabila game dimulakan semula. Save Sync dan semakan update Arnix tetap berjalan."
-    },
-    {
-      "icon": "image",
-      "title": "Tangkapan skrin dan Discord",
-      "body": "Arnix memberitahu apabila tangkapan skrin disimpan atau sebab ia gagal. Discord menunjukkan kulit game bersama lambang Arnix."
+      "title": "Game Switch 2 pada handheld",
+      "body": "Pada grafik bersepadu (OneXPlayer, ROG Ally dan seumpamanya), setiap game Switch 2 kini bermula pada resolusi 1x walaupun tetapan umum anda lebih tinggi. Fire Emblem: Fortune's Weave turut menggunakan ketepatan GPU Fast. Untuk resolusi lain, tetapkannya dalam Game settings (klik kanan pada game itu)."
     },
     {
       "icon": "clock",
-      "title": "Laluan grafik percubaan (Switch 2)",
-      "body": "PC mempunyai pilihan percubaan NVN (VTX-HLE) dalam tetapan Graphics, asalnya dimatikan. Ia tidak menyokong Frame Generation, HDR atau kesan imej, dan lebih perlahan dalam ujian Lichii. Biarkan pada Emulated GPU jika game anda berjalan dengan baik. Jika game tertutup sendiri semasa bermula, Arnix kembali ke Emulated GPU untuk sesi itu."
+      "title": "FPS rendah dibaiki sekali gus",
+      "body": "Pelarasan resolusi automatik kini terus turun ke tahap yang diperlukan, bukan satu tahap setiap sesi. Contohnya game 30 FPS yang hanya mencapai 9 FPS pada 2x terus ke 1x. Jika resolusi rendah tidak membantu, Arnix kembali ke resolusi asal."
+    },
+    {
+      "icon": "apps",
+      "title": "Belajar semasa guna bateri",
+      "body": "Dahulu Arnix tidak belajar langsung semasa handheld menggunakan bateri. Kini setiap game ada resolusi sendiri untuk bateri, berasingan daripada semasa dicas."
+    },
+    {
+      "icon": "image",
+      "title": "Pemberitahuan semasa bermain",
+      "body": "Jika game terlalu perlahan selama seminit, Arnix memberitahu bahawa menutup dan membukanya semula akan menggunakan resolusi yang lebih ringan."
     }
   ]
 }
